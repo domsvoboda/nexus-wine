@@ -1,3 +1,4 @@
 [submodule "dlls/xgameruntime"]
 	path = dlls/xgameruntime
-	url = https://github.com/domsvoboda/nexus-xgameruntime.git
+	url = https://github.com/samulopez/nexus-xgameruntime.git
+	branch = main

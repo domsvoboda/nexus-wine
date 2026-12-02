@@ -10,7 +10,8 @@ const git=args=>execFileSync('git',args,{cwd:root,encoding:'utf8'}).trim();
 if(lock.base!=='4c5e47d409a8012da3c678f09650acef4a7a27a1'||!/^[a-f0-9]{40}$/.test(lock.xgameruntime))throw Error('Unpinned Wine/runtime source');
 const link=git(['ls-files','--stage','--','dlls/xgameruntime']);
 if(link!==`160000 ${lock.xgameruntime} 0\tdlls/xgameruntime`)throw Error('Wrong C++ runtime gitlink');
-if(git(['config','-f','.gitmodules','--get','submodule.dlls/xgameruntime.url'])!=='https://github.com/domsvoboda/nexus-xgameruntime.git')throw Error('Wrong C++ runtime fork');
+if(git(['config','-f','.gitmodules','--get','submodule.dlls/xgameruntime.url'])!=='https://github.com/samulopez/nexus-xgameruntime.git')throw Error('Wrong C++ runtime repository');
+if(git(['config','-f','.gitmodules','--get','submodule.dlls/xgameruntime.branch'])!=='main')throw Error('Wrong C++ runtime branch');
 if(fs.readFileSync(path.join(root,'configure.ac'),'utf8').includes('WINE_CONFIG_MAKEFILE(dlls/xgameruntime)'))throw Error('C++ runtime must use its upstream CMake build');
 for(const [name,expected]of Object.entries(lock.files)){
   if(!/^(?:configure\.ac|nexus\/(?:tools\/package-register\.c|tests\/(?:diagnostics-(?:options|channel|event-options)\.cpp|(?:local-host-addresses|gameinput-callback)\.c))|loader\/wine\.inf\.in|include\/(?:appmodel\.h|winhttp\.h|windows\.(?:applicationmodel|foundation\.diagnostics|storage)\.idl|microsoft\.(?:ui|windows\.storage\.pickers)\.idl|Makefile\.in)|dlls\/[a-zA-Z0-9_.\/-]+)$/.test(name)||name.includes('..')||!/^[a-f0-9]{64}$/.test(expected))throw Error('Unsafe source lock');
