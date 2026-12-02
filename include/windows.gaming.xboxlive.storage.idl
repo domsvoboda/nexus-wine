@@ -1,0 +1,219 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+#ifdef __WIDL__
+#pragma makedep header install
+#pragma winrt ns_prefix
+#endif
+import "inspectable.idl";
+import "asyncinfo.idl";
+import "windows.foundation.idl";
+import "windows.foundation.collections.idl";
+import "windows.storage.streams.idl";
+import "windows.system.idl";
+namespace Windows.Gaming.XboxLive
+{
+    [contractversion(1)] apicontract StorageApiContract {};
+}
+namespace Windows.Gaming.XboxLive.Storage
+{
+    typedef enum GameSaveErrorStatus GameSaveErrorStatus;
+    interface IGameSaveBlobGetResult;
+    runtimeclass GameSaveBlobGetResult;
+    interface IGameSaveBlobInfo;
+    runtimeclass GameSaveBlobInfo;
+    interface IGameSaveBlobInfoGetResult;
+    runtimeclass GameSaveBlobInfoGetResult;
+    interface IGameSaveBlobInfoQuery;
+    runtimeclass GameSaveBlobInfoQuery;
+    interface IGameSaveContainer;
+    runtimeclass GameSaveContainer;
+    interface IGameSaveContainerInfo;
+    runtimeclass GameSaveContainerInfo;
+    interface IGameSaveContainerInfoGetResult;
+    runtimeclass GameSaveContainerInfoGetResult;
+    interface IGameSaveContainerInfoQuery;
+    runtimeclass GameSaveContainerInfoQuery;
+    interface IGameSaveOperationResult;
+    runtimeclass GameSaveOperationResult;
+    interface IGameSaveProvider;
+    runtimeclass GameSaveProvider;
+    interface IGameSaveProviderGetResult;
+    runtimeclass GameSaveProviderGetResult;
+    interface IGameSaveProviderStatics;
+    declare
+    {
+        interface Windows.Foundation.Collections.IVectorView<Windows.Gaming.XboxLive.Storage.GameSaveBlobInfo *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Gaming.XboxLive.Storage.GameSaveBlobInfo *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Gaming.XboxLive.Storage.GameSaveBlobInfo *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Gaming.XboxLive.Storage.GameSaveContainerInfo *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Gaming.XboxLive.Storage.GameSaveContainerInfo *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Gaming.XboxLive.Storage.GameSaveContainerInfo *>;
+        interface Windows.Foundation.Collections.IMap<HSTRING, Windows.Storage.Streams.IBuffer *>;
+        interface Windows.Foundation.Collections.IMapView<HSTRING, Windows.Storage.Streams.IBuffer *>;
+        interface Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Storage.Streams.IBuffer *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Storage.Streams.IBuffer *> *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Storage.Streams.IBuffer *> *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IKeyValuePair<HSTRING, Windows.Storage.Streams.IBuffer *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Gaming.XboxLive.Storage.GameSaveProviderGetResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Gaming.XboxLive.Storage.GameSaveProviderGetResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Gaming.XboxLive.Storage.GameSaveOperationResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Gaming.XboxLive.Storage.GameSaveOperationResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Gaming.XboxLive.Storage.GameSaveBlobGetResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Gaming.XboxLive.Storage.GameSaveBlobGetResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Gaming.XboxLive.Storage.GameSaveBlobInfoGetResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Gaming.XboxLive.Storage.GameSaveBlobInfoGetResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Gaming.XboxLive.Storage.GameSaveContainerInfoGetResult *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Gaming.XboxLive.Storage.GameSaveContainerInfoGetResult *>;
+        interface Windows.Foundation.IAsyncOperation<INT64>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<INT64>;
+    }
+    enum GameSaveErrorStatus
+    {
+        Ok = 0,
+        Abort = -2147467260,
+        InvalidContainerName = -2138898431,
+        NoAccess = -2138898430,
+        OutOfLocalStorage = -2138898429,
+        UserCanceled = -2138898428,
+        UpdateTooBig = -2138898427,
+        QuotaExceeded = -2138898426,
+        ProvidedBufferTooSmall = -2138898425,
+        BlobNotFound = -2138898424,
+        NoXboxLiveInfo = -2138898423,
+        ContainerNotInSync = -2138898422,
+        ContainerSyncFailed = -2138898421,
+        UserHasNoXboxLiveInfo = -2138898420,
+        ObjectExpired = -2138898419,
+    };
+    [uuid(917281e0-7201-4953-aa2c-4008f03aef45), exclusiveto(GameSaveBlobGetResult)]
+    interface IGameSaveBlobGetResult : IInspectable
+    {
+        [propget] HRESULT Status([out,retval] GameSaveErrorStatus *value);
+        [propget] HRESULT Value([out,retval] Windows.Foundation.Collections.IMapView<HSTRING, Windows.Storage.Streams.IBuffer *> **value);
+    };
+    [uuid(add38034-baf0-4645-b6d0-46edaffb3c2b), exclusiveto(GameSaveBlobInfo)]
+    interface IGameSaveBlobInfo : IInspectable
+    {
+        [propget] HRESULT Name([out,retval] HSTRING *value);
+        [propget] HRESULT Size([out,retval] UINT32 *value);
+    };
+    [uuid(c7578582-3697-42bf-989c-665d923b5231), exclusiveto(GameSaveBlobInfoGetResult)]
+    interface IGameSaveBlobInfoGetResult : IInspectable
+    {
+        [propget] HRESULT Status([out,retval] GameSaveErrorStatus *value);
+        [propget] HRESULT Value([out,retval] Windows.Foundation.Collections.IVectorView<GameSaveBlobInfo *> **value);
+    };
+    [uuid(9fdd74b2-eeee-447b-a9d2-7f96c0f83208), exclusiveto(GameSaveBlobInfoQuery)]
+    interface IGameSaveBlobInfoQuery : IInspectable
+    {
+        HRESULT GetBlobInfoAsync([out,retval] Windows.Foundation.IAsyncOperation<GameSaveBlobInfoGetResult *> **value);
+        HRESULT GetBlobInfoWithIndexAndMaxAsync([in] UINT32 start, [in] UINT32 maximum, [out,retval] Windows.Foundation.IAsyncOperation<GameSaveBlobInfoGetResult *> **value);
+        HRESULT GetItemCountAsync([out,retval] Windows.Foundation.IAsyncOperation<UINT32> **value);
+    };
+    [uuid(c3c08f89-563f-4ecd-9c6f-33fd0e323d10), exclusiveto(GameSaveContainer)]
+    interface IGameSaveContainer : IInspectable
+    {
+        [propget] HRESULT Name([out,retval] HSTRING *value);
+        [propget] HRESULT Provider([out,retval] GameSaveProvider **value);
+        HRESULT SubmitUpdatesAsync([in] Windows.Foundation.Collections.IMapView<HSTRING, Windows.Storage.Streams.IBuffer *> *updates, [in] Windows.Foundation.Collections.IIterable<HSTRING> *deletes, [in] HSTRING display_name, [out,retval] Windows.Foundation.IAsyncOperation<GameSaveOperationResult *> **value);
+        HRESULT ReadAsync([in] Windows.Foundation.Collections.IMapView<HSTRING, Windows.Storage.Streams.IBuffer *> *buffers, [out,retval] Windows.Foundation.IAsyncOperation<GameSaveOperationResult *> **value);
+        HRESULT GetAsync([in] Windows.Foundation.Collections.IIterable<HSTRING> *names, [out,retval] Windows.Foundation.IAsyncOperation<GameSaveBlobGetResult *> **value);
+        HRESULT SubmitPropertySetUpdatesAsync([in] Windows.Foundation.Collections.IPropertySet *updates, [in] Windows.Foundation.Collections.IIterable<HSTRING> *deletes, [in] HSTRING display_name, [out,retval] Windows.Foundation.IAsyncOperation<GameSaveOperationResult *> **value);
+        HRESULT CreateBlobInfoQuery([in] HSTRING prefix, [out,retval] GameSaveBlobInfoQuery **value);
+    };
+    [uuid(b7e27300-155d-4bb4-b2ba-930306f391b5), exclusiveto(GameSaveContainerInfo)]
+    interface IGameSaveContainerInfo : IInspectable
+    {
+        [propget] HRESULT Name([out,retval] HSTRING *value);
+        [propget] HRESULT TotalSize([out,retval] UINT64 *value);
+        [propget] HRESULT DisplayName([out,retval] HSTRING *value);
+        [propget] HRESULT LastModifiedTime([out,retval] Windows.Foundation.DateTime *value);
+        [propget] HRESULT NeedsSync([out,retval] boolean *value);
+    };
+    [uuid(ffc50d74-c581-4f9d-9e39-30a10c1e4c50), exclusiveto(GameSaveContainerInfoGetResult)]
+    interface IGameSaveContainerInfoGetResult : IInspectable
+    {
+        [propget] HRESULT Status([out,retval] GameSaveErrorStatus *value);
+        [propget] HRESULT Value([out,retval] Windows.Foundation.Collections.IVectorView<GameSaveContainerInfo *> **value);
+    };
+    [uuid(3c94e863-6f80-4327-9327-ffc11afd42b3), exclusiveto(GameSaveContainerInfoQuery)]
+    interface IGameSaveContainerInfoQuery : IInspectable
+    {
+        HRESULT GetContainerInfoAsync([out,retval] Windows.Foundation.IAsyncOperation<GameSaveContainerInfoGetResult *> **value);
+        HRESULT GetContainerInfoWithIndexAndMaxAsync([in] UINT32 start, [in] UINT32 maximum, [out,retval] Windows.Foundation.IAsyncOperation<GameSaveContainerInfoGetResult *> **value);
+        HRESULT GetItemCountAsync([out,retval] Windows.Foundation.IAsyncOperation<UINT32> **value);
+    };
+    [uuid(cf0f1a05-24a0-4582-9a55-b1bbbb9388d8), exclusiveto(GameSaveOperationResult)]
+    interface IGameSaveOperationResult : IInspectable
+    {
+        [propget] HRESULT Status([out,retval] GameSaveErrorStatus *value);
+    };
+    [uuid(90a60394-80fe-4211-97f8-a5de14dd95d2), exclusiveto(GameSaveProvider)]
+    interface IGameSaveProvider : IInspectable
+    {
+        [propget] HRESULT User([out,retval] Windows.System.User **value);
+        HRESULT CreateContainer([in] HSTRING name, [out,retval] GameSaveContainer **value);
+        HRESULT DeleteContainerAsync([in] HSTRING name, [out,retval] Windows.Foundation.IAsyncOperation<GameSaveOperationResult *> **value);
+        HRESULT CreateContainerInfoQuery([out,retval] GameSaveContainerInfoQuery **value);
+        HRESULT CreateContainerInfoQueryWithName([in] HSTRING prefix, [out,retval] GameSaveContainerInfoQuery **value);
+        HRESULT GetRemainingBytesInQuotaAsync([out,retval] Windows.Foundation.IAsyncOperation<INT64> **value);
+        [propget] HRESULT ContainersChangedSinceLastSync([out,retval] Windows.Foundation.Collections.IVectorView<HSTRING> **value);
+    };
+    [uuid(3ab90816-d393-4d65-ac16-41c3e67ab945), exclusiveto(GameSaveProviderGetResult)]
+    interface IGameSaveProviderGetResult : IInspectable
+    {
+        [propget] HRESULT Status([out,retval] GameSaveErrorStatus *value);
+        [propget] HRESULT Value([out,retval] GameSaveProvider **value);
+    };
+    [uuid(d01d3ed0-7b03-449d-8cbd-3402842a1048), exclusiveto(GameSaveProvider)]
+    interface IGameSaveProviderStatics : IInspectable
+    {
+        HRESULT GetForUserAsync([in] Windows.System.User *user, [in] HSTRING scid,
+            [out,retval] Windows.Foundation.IAsyncOperation<GameSaveProviderGetResult *> **value);
+        HRESULT GetSyncOnDemandForUserAsync([in] Windows.System.User *user, [in] HSTRING scid,
+            [out,retval] Windows.Foundation.IAsyncOperation<GameSaveProviderGetResult *> **value);
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveBlobGetResult
+    {
+        [default] interface IGameSaveBlobGetResult;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveBlobInfo
+    {
+        [default] interface IGameSaveBlobInfo;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveBlobInfoGetResult
+    {
+        [default] interface IGameSaveBlobInfoGetResult;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveBlobInfoQuery
+    {
+        [default] interface IGameSaveBlobInfoQuery;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveContainer
+    {
+        [default] interface IGameSaveContainer;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveContainerInfo
+    {
+        [default] interface IGameSaveContainerInfo;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveContainerInfoGetResult
+    {
+        [default] interface IGameSaveContainerInfoGetResult;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveContainerInfoQuery
+    {
+        [default] interface IGameSaveContainerInfoQuery;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveOperationResult
+    {
+        [default] interface IGameSaveOperationResult;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0), static(IGameSaveProviderStatics, Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveProvider
+    {
+        [default] interface IGameSaveProvider;
+    };
+    [contract(Windows.Gaming.XboxLive.StorageApiContract, 1.0)] runtimeclass GameSaveProviderGetResult
+    {
+        [default] interface IGameSaveProviderGetResult;
+    };
+}

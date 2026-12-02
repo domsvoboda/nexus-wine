@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
+  <Identity Name="NexusWine.Unrelated" Publisher="CN=NexusWine" Version="1.2.0.0" ProcessorArchitecture="x64" />
+  <Properties><Framework>true</Framework></Properties>
+  <Extensions><Extension Category="windows.activatableClass.inProcessServer"><InProcessServer>
+    <Path>factory.dll</Path>
+    <ActivatableClass ActivatableClassId="NexusWine.Framework.Probe" ThreadingModel="both" />
+  </InProcessServer></Extension></Extensions>
+</Package>

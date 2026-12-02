@@ -179,6 +179,8 @@ struct d3d11_swapchain
     struct wined3d_swapchain_state_parent state_parent;
     IWineDXGIDevice *device;
     IWineDXGIFactory *factory;
+    IUnknown *core_window;
+    HWND composition_window;
 
     IDXGIOutput *target;
     LONG present_count;
@@ -187,6 +189,9 @@ struct d3d11_swapchain
 
 HRESULT d3d11_swapchain_init(struct d3d11_swapchain *swapchain, struct dxgi_device *device,
         struct wined3d_swapchain_desc *desc);
+
+HRESULT dxgi_swapchain_set_core_window(IDXGISwapChain1 *swapchain, IUnknown *window);
+HRESULT dxgi_swapchain_set_composition_window(IDXGISwapChain1 *swapchain, HWND window);
 
 HRESULT d3d12_swapchain_create(IWineDXGIFactory *factory, ID3D12CommandQueue *queue, HWND window,
         const DXGI_SWAP_CHAIN_DESC1 *swapchain_desc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *fullscreen_desc,

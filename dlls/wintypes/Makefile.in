@@ -4,6 +4,7 @@ IMPORTS   = combase
 
 SOURCES = \
 	buffer.c \
+	datareader.c \
 	classes.idl \
 	main.c \
 	map.c \

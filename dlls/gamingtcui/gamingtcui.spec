@@ -1,7 +1,7 @@
-@ stub CheckGamingPrivilegeSilently
-@ stub CheckGamingPrivilegeSilentlyForUser
-@ stub CheckGamingPrivilegeWithUI
-@ stub CheckGamingPrivilegeWithUIForUser
+@ stdcall CheckGamingPrivilegeSilently(long ptr ptr ptr)
+@ stdcall CheckGamingPrivilegeSilentlyForUser(ptr long ptr ptr ptr)
+@ stdcall CheckGamingPrivilegeWithUI(long ptr ptr ptr ptr ptr)
+@ stdcall CheckGamingPrivilegeWithUIForUser(ptr long ptr ptr ptr ptr ptr)
 @ stdcall ProcessPendingGameUI(long)
 @ stub ShowChangeFriendRelationshipUI
 @ stub ShowChangeFriendRelationshipUIForUser

@@ -2,4 +2,5 @@ TESTDLL = windows.networking.connectivity.dll
 IMPORTS = combase
 
 SOURCES = \
+	hostnames.c \
 	connectivity.c

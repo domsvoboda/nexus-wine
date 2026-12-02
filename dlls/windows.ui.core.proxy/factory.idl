@@ -1,0 +1,16 @@
+/* Proxy factory registration for Windows.UI.Core interfaces.
+ *
+ * Copyright 2026
+ *
+ * This library is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 2.1, or any later version.
+ */
+#pragma makedep register
+#pragma makedep ident
+import "unknwn.idl";
+[
+    threading(both),
+    uuid(b6479d1d-9070-4790-8eac-c73f22ddda9d)
+]
+coclass PSFactoryBuffer { interface IPSFactoryBuffer; }

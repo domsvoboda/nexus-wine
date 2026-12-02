@@ -1,0 +1,23 @@
+MODULE = windows.security.authentication.web.core.dll
+IMPORTS = combase ole32
+
+SOURCES = \
+	account.c \
+	account_lookup.c \
+	classes.idl \
+	context.c \
+	empty_responses.c \
+	main.c \
+	manager.c \
+	projection.c \
+	provider.c \
+	provider_async.c \
+	request.c \
+	response.c \
+	response_vector.c \
+	result.c \
+	request_body.c \
+	runtime.c \
+	snapshot.c \
+	string_map.c \
+	token_async.c

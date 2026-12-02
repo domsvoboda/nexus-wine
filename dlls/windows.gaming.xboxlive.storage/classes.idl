@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+#pragma makedep register
+#pragma winrt ns_prefix
+import "windows.gaming.xboxlive.storage.idl";
+namespace Windows.Gaming.XboxLive.Storage { runtimeclass GameSaveProvider; }

@@ -45,6 +45,7 @@
 #include "wine/debug.h"
 
 extern IActivationFactory *application_view_factory;
+extern IActivationFactory *application_view_scaling_factory;
 extern IActivationFactory *client_device_information_factory;
 extern IActivationFactory *analytics_info_factory;
 extern IActivationFactory *advertising_manager_factory;
@@ -87,3 +88,9 @@ extern IActivationFactory *data_transfer_manager_statics_factory;
     }
 #define DEFINE_IINSPECTABLE( pfx, iface_type, impl_type, base_iface )                              \
     DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from_##iface_type, iface_type##_iface, &impl->base_iface )
+
+extern IActivationFactory *memory_manager_factory;
+extern IActivationFactory *orientation_sensor_factory;
+extern IActivationFactory *full_orientation_sensor_factory;
+extern IActivationFactory *gyrometer_sensor_factory;
+extern IActivationFactory *acceleration_sensor_factory;

@@ -31,6 +31,8 @@
 #include "windows.foundation.h"
 #define WIDL_using_Windows_Globalization
 #include "windows.globalization.h"
+#define WIDL_using_Windows_Globalization_DateTimeFormatting
+#include "windows.globalization.datetimeformatting.h"
 #define WIDL_using_Windows_System_UserProfile
 #include "windows.system.userprofile.h"
 
@@ -493,6 +495,153 @@ done:
     ok( ref == 1, "got ref %ld.\n", ref );
 }
 
+/* Number-formatting interfaces are not yet in the public Wine headers. */
+static void test_decimal_formatter(void)
+{
+    static const GUID formatter_iid = {0xa5007c49,0x7676,0x4db7,{0x86,0x31,0x1b,0x6f,0xf2,0x65,0xca,0xa9}};
+    static const GUID options_iid = {0x80332d21,0xaee1,0x4a39,{0xba,0xa2,0x07,0xed,0x8c,0x96,0xda,0xf6}};
+    struct formatter_vtbl
+    {
+        IInspectableVtbl inspectable;
+        void *format_int;
+        HRESULT (WINAPI *format_uint)(IInspectable *, UINT64, HSTRING *);
+        HRESULT (WINAPI *format_double)(IInspectable *, DOUBLE, HSTRING *);
+    };
+    struct options_vtbl
+    {
+        IInspectableVtbl inspectable;
+        void *get_languages, *get_region, *get_integer_digits, *put_integer_digits, *get_fraction_digits;
+        HRESULT (WINAPI *put_fraction_digits)(IInspectable *, INT32);
+    };
+    IInspectable *object = NULL, *formatter = NULL, *options = NULL;
+    HSTRING name, text = NULL;
+    HRESULT hr;
+
+    hr = WindowsCreateString(L"Windows.Globalization.NumberFormatting.DecimalFormatter", 55, &name);
+    ok(hr == S_OK, "WindowsCreateString returned %#lx.\n", hr);
+    if (FAILED(hr)) return;
+    hr = RoActivateInstance(name, &object);
+    WindowsDeleteString(name);
+    ok(hr == S_OK, "DecimalFormatter activation returned %#lx.\n", hr);
+    if (FAILED(hr)) return;
+    hr = IInspectable_QueryInterface(object, &formatter_iid, (void **)&formatter);
+    ok(hr == S_OK, "INumberFormatter query returned %#lx.\n", hr);
+    hr = IInspectable_QueryInterface(object, &options_iid, (void **)&options);
+    ok(hr == S_OK, "INumberFormatterOptions query returned %#lx.\n", hr);
+    if (formatter && options)
+    {
+        const struct formatter_vtbl *f = (const struct formatter_vtbl *)formatter->lpVtbl;
+        const struct options_vtbl *o = (const struct options_vtbl *)options->lpVtbl;
+        hr = o->put_fraction_digits(options, 0);
+        ok(hr == S_OK, "FractionDigits returned %#lx.\n", hr);
+        hr = f->format_uint(formatter, 7, &text);
+        ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(text, NULL), L"7"), "FormatUInt returned %#lx, %s.\n", hr, wine_dbgstr_hstring(text));
+        WindowsDeleteString(text); text = NULL;
+        hr = o->put_fraction_digits(options, 2);
+        ok(hr == S_OK, "FractionDigits returned %#lx.\n", hr);
+        hr = f->format_double(formatter, 12.5, &text);
+        ok(hr == S_OK && WindowsGetStringLen(text) >= 4, "FormatDouble returned %#lx, %s.\n", hr, wine_dbgstr_hstring(text));
+        WindowsDeleteString(text);
+    }
+    if (options) IInspectable_Release(options);
+    if (formatter) IInspectable_Release(formatter);
+    IInspectable_Release(object);
+}
+
+static void test_DateTimeFormatter(void)
+{
+    static const WCHAR *templates[] = {L"shortdate",L"longdate",L"shorttime",L"longtime",
+        L"shortdate longtime",L"longdate shorttime",L"longtime shortdate",
+        L"{year.full}-{month.integer(2)}-{day.integer(2)}"};
+    IDateTimeFormatterFactory *factory = NULL;
+    IDateTimeFormatter *formatter, *roundtrip;
+    IDateTimeFormatter2 *formatter2;
+    IVectorView_HSTRING *patterns;
+    HSTRING name, value, text, pattern, again, zone;
+    SYSTEMTIME st = {2024,6,0,25,13,38,42,0};
+    FILETIME ft;
+    DateTime date;
+    HRESULT hr;
+    UINT32 i, size;
+
+    WindowsCreateString(L"Windows.Globalization.DateTimeFormatting.DateTimeFormatter",
+        wcslen(L"Windows.Globalization.DateTimeFormatting.DateTimeFormatter"),&name);
+    hr = RoGetActivationFactory(name,&IID_IDateTimeFormatterFactory,(void **)&factory);
+    WindowsDeleteString(name);
+    ok(hr == S_OK,"DateTimeFormatter activation failed: %#lx.\n",hr);
+    if (FAILED(hr)) return;
+    SystemTimeToFileTime(&st,&ft);
+    date.UniversalTime = ((ULONGLONG)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
+    for (i = 0; i < ARRAY_SIZE(templates); ++i)
+    {
+        WindowsCreateString(templates[i],wcslen(templates[i]),&value);
+        formatter = NULL;
+        hr = IDateTimeFormatterFactory_CreateDateTimeFormatter(factory,value,&formatter);
+        WindowsDeleteString(value);
+        ok(hr == S_OK,"Template %s returned %#lx.\n",wine_dbgstr_w(templates[i]),hr);
+        if (FAILED(hr)) continue;
+        text = NULL;
+        hr = IDateTimeFormatter_Format(formatter,date,&text);
+        ok(hr == S_OK && WindowsGetStringLen(text),"Format returned %#lx, %s.\n",hr,wine_dbgstr_hstring(text));
+        hr = IDateTimeFormatter_get_Patterns(formatter,&patterns);
+        ok(hr == S_OK,"Patterns returned %#lx.\n",hr);
+        if (SUCCEEDED(hr))
+        {
+            hr = IVectorView_HSTRING_get_Size(patterns,&size);
+            ok(hr == S_OK && size,"Patterns size returned %#lx, %u.\n",hr,size);
+            if (SUCCEEDED(hr) && size)
+            {
+                hr = IVectorView_HSTRING_GetAt(patterns,0,&pattern);
+                ok(hr == S_OK,"Pattern GetAt returned %#lx.\n",hr);
+                if (SUCCEEDED(hr))
+                {
+                    roundtrip = NULL;
+                    hr = IDateTimeFormatterFactory_CreateDateTimeFormatter(factory,pattern,&roundtrip);
+                    ok(hr == S_OK,"Pattern reconstruction returned %#lx for %s.\n",hr,wine_dbgstr_hstring(pattern));
+                    if (SUCCEEDED(hr))
+                    {
+                        again = NULL;
+                        hr = IDateTimeFormatter_Format(roundtrip,date,&again);
+                        ok(hr == S_OK && !wcscmp(WindowsGetStringRawBuffer(text,NULL),WindowsGetStringRawBuffer(again,NULL)),
+                            "Pattern roundtrip returned %#lx, %s / %s.\n",hr,wine_dbgstr_hstring(text),wine_dbgstr_hstring(again));
+                        WindowsDeleteString(again);
+                        IDateTimeFormatter_Release(roundtrip);
+                    }
+                    WindowsDeleteString(pattern);
+                }
+            }
+            IVectorView_HSTRING_Release(patterns);
+        }
+        hr = IDateTimeFormatter_QueryInterface(formatter,&IID_IDateTimeFormatter2,(void **)&formatter2);
+        ok(hr == S_OK,"DateTimeFormatter2 returned %#lx.\n",hr);
+        if (SUCCEEDED(hr))
+        {
+            WindowsCreateString(L"UTC",3,&zone);
+            again = NULL;
+            hr = IDateTimeFormatter2_FormatUsingTimeZone(formatter2,date,zone,&again);
+            ok(hr == S_OK && WindowsGetStringLen(again),"UTC Format returned %#lx.\n",hr);
+            if (i == ARRAY_SIZE(templates)-1)
+                ok(!wcscmp(WindowsGetStringRawBuffer(again,NULL),L"2024-06-25"),"Wrong UTC date %s.\n",wine_dbgstr_hstring(again));
+            WindowsDeleteString(again);
+            WindowsDeleteString(zone);
+            IDateTimeFormatter2_Release(formatter2);
+        }
+        hr = IDateTimeFormatter_Format(formatter,date,NULL);
+        ok(hr == E_POINTER,"NULL output returned %#lx.\n",hr);
+        WindowsDeleteString(text);
+        IDateTimeFormatter_Release(formatter);
+    }
+    formatter = (void *)0xdeadbeef;
+    hr = IDateTimeFormatterFactory_CreateDateTimeFormatter(factory,NULL,&formatter);
+    ok(hr == E_INVALIDARG && !formatter,"Empty template returned %#lx, %p.\n",hr,formatter);
+    WindowsCreateString(L"nonsense",8,&value);
+    formatter = (void *)0xdeadbeef;
+    hr = IDateTimeFormatterFactory_CreateDateTimeFormatter(factory,value,&formatter);
+    ok(hr == E_INVALIDARG && !formatter,"Invalid template returned %#lx, %p.\n",hr,formatter);
+    WindowsDeleteString(value);
+    IDateTimeFormatterFactory_Release(factory);
+}
+
 START_TEST(globalization)
 {
     HMODULE kernel32;
@@ -504,6 +653,8 @@ START_TEST(globalization)
     hr = RoInitialize( RO_INIT_MULTITHREADED );
     ok( hr == S_OK, "RoInitialize failed, hr %#lx\n", hr );
 
+    test_DateTimeFormatter();
+    test_decimal_formatter();
     test_GlobalizationPreferences();
     test_Language();
     test_GeographicRegion();

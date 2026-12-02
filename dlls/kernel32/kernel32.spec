@@ -884,6 +884,7 @@
 @ stdcall -import GetThreadPreferredUILanguages(long ptr ptr ptr)
 @ stdcall -import GetThreadPriority(long)
 @ stdcall -import GetThreadPriorityBoost(long ptr)
+@ stdcall -import GetThreadSelectedCpuSets(ptr ptr long ptr)
 @ stdcall GetThreadSelectorEntry(long long ptr)
 @ stdcall -import GetThreadTimes(long ptr ptr ptr ptr)
 @ stdcall -import GetThreadUILanguage()

@@ -39,10 +39,32 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
 
     *factory = NULL;
 
-    if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_Package ))
+    if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_Core_CoreApplication ))
+        IActivationFactory_QueryInterface( core_application_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_Package ))
         IActivationFactory_QueryInterface( package_factory, &IID_IActivationFactory, (void **)factory );
     else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_DesignMode ))
         IActivationFactory_QueryInterface( design_mode_factory, &IID_IActivationFactory, (void **)factory );
+
+    else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_DataTransfer_Clipboard ))
+        IActivationFactory_QueryInterface( clipboard_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, L"Windows.ApplicationModel.DataTransfer.StandardDataFormats" ))
+        IActivationFactory_QueryInterface( standard_formats_factory, &IID_IActivationFactory, (void **)factory );
+
+    else if (!wcscmp( buffer, L"Windows.ApplicationModel.UserActivities.UserActivityRequestManager" ))
+        IActivationFactory_QueryInterface( user_activity_factory, &IID_IActivationFactory, (void **)factory );
+
+    else if (!wcscmp( buffer, L"Windows.Networking.PushNotifications.PushNotificationChannelManager" ))
+        IActivationFactory_QueryInterface( push_channel_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, L"Windows.ApplicationModel.ExtendedExecution.ExtendedExecutionSession" ))
+        IActivationFactory_QueryInterface( extended_execution_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, L"Windows.System.Launcher" ))
+        IActivationFactory_QueryInterface( launcher_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, L"Windows.System.User" ))
+        IActivationFactory_QueryInterface( user_factory, &IID_IActivationFactory, (void **)factory );
+
+    else if (!wcscmp( buffer, L"Windows.System.UserPicker" ))
+        IActivationFactory_QueryInterface( user_picker_factory, &IID_IActivationFactory, (void **)factory );
 
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;

@@ -17,6 +17,8 @@
  */
 
 #include "private.h"
+#include "urlmon.h"
+#include "oleauto.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(iertutil);
 
@@ -102,6 +104,26 @@ static HRESULT STDMETHODCALLTYPE uri_AbsoluteUri(IUriRuntimeClass *iface, HSTRIN
     return IUriRuntimeClass_get_RawUri(iface, value);
 }
 
+/* Share the existing URL parser rather than interpreting delimiters separately
+ * for WinRT. An absent component is a successful empty WinRT string. */
+static HRESULT uri_string_property(IUriRuntimeClass *iface, Uri_PROPERTY property, HSTRING *value)
+{
+    struct uri *impl = impl_from_IUriRuntimeClass(iface);
+    IUri *parsed;
+    BSTR part = NULL;
+    HRESULT hr;
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    hr = CreateUri(WindowsGetStringRawBuffer(impl->raw_uri, NULL), 0, 0, &parsed);
+    if (FAILED(hr)) return hr;
+    hr = IUri_GetPropertyBSTR(parsed, property, &part, 0);
+    if (SUCCEEDED(hr)) hr = WindowsCreateString(part, SysStringLen(part), value);
+    SysFreeString(part);
+    IUri_Release(parsed);
+    return hr;
+}
+
 static HRESULT STDMETHODCALLTYPE uri_DisplayUri(IUriRuntimeClass *iface, HSTRING *value)
 {
     FIXME("iface %p, value %p stub!\n", iface, value);
@@ -122,14 +144,12 @@ static HRESULT STDMETHODCALLTYPE uri_Extension(IUriRuntimeClass *iface, HSTRING 
 
 static HRESULT STDMETHODCALLTYPE uri_Fragment(IUriRuntimeClass *iface, HSTRING *value)
 {
-    FIXME("iface %p, value %p stub!\n", iface, value);
-    return E_NOTIMPL;
+    return uri_string_property(iface, Uri_PROPERTY_FRAGMENT, value);
 }
 
 static HRESULT STDMETHODCALLTYPE uri_Host(IUriRuntimeClass *iface, HSTRING *value)
 {
-    FIXME("iface %p, value %p stub!\n", iface, value);
-    return E_NOTIMPL;
+    return uri_string_property(iface, Uri_PROPERTY_HOST, value);
 }
 
 static HRESULT STDMETHODCALLTYPE uri_Password(IUriRuntimeClass *iface, HSTRING *value)
@@ -140,14 +160,12 @@ static HRESULT STDMETHODCALLTYPE uri_Password(IUriRuntimeClass *iface, HSTRING *
 
 static HRESULT STDMETHODCALLTYPE uri_Path(IUriRuntimeClass *iface, HSTRING *value)
 {
-    FIXME("iface %p, value %p stub!\n", iface, value);
-    return E_NOTIMPL;
+    return uri_string_property(iface, Uri_PROPERTY_PATH, value);
 }
 
 static HRESULT STDMETHODCALLTYPE uri_Query(IUriRuntimeClass *iface, HSTRING *value)
 {
-    FIXME("iface %p, value %p stub!\n", iface, value);
-    return E_NOTIMPL;
+    return uri_string_property(iface, Uri_PROPERTY_QUERY, value);
 }
 
 static HRESULT STDMETHODCALLTYPE uri_QueryParsed(IUriRuntimeClass *iface,
@@ -168,8 +186,7 @@ static HRESULT STDMETHODCALLTYPE uri_RawUri(IUriRuntimeClass *iface, HSTRING *va
 
 static HRESULT STDMETHODCALLTYPE uri_SchemeName(IUriRuntimeClass *iface, HSTRING *value)
 {
-    FIXME("iface %p, value %p stub!\n", iface, value);
-    return E_NOTIMPL;
+    return uri_string_property(iface, Uri_PROPERTY_SCHEME_NAME, value);
 }
 
 static HRESULT STDMETHODCALLTYPE uri_UserName(IUriRuntimeClass *iface, HSTRING *value)

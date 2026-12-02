@@ -75,6 +75,7 @@ typedef struct tagAssociatedWindow
 
 typedef struct tagACLMulti {
     ITfThreadMgrEx ITfThreadMgrEx_iface;
+    ITfThreadMgr2 ITfThreadMgr2_iface;
     ITfSource ITfSource_iface;
     ITfKeystrokeMgr ITfKeystrokeMgr_iface;
     ITfMessagePump ITfMessagePump_iface;
@@ -399,6 +400,10 @@ static HRESULT WINAPI ThreadMgr_QueryInterface(ITfThreadMgrEx *iface, REFIID iid
         || IsEqualIID(iid, &IID_ITfThreadMgrEx))
     {
         *ppvOut = &This->ITfThreadMgrEx_iface;
+    }
+    else if (IsEqualIID(iid, &IID_ITfThreadMgr2))
+    {
+        *ppvOut = &This->ITfThreadMgr2_iface;
     }
     else if (IsEqualIID(iid, &IID_ITfSource))
     {
@@ -771,6 +776,103 @@ static const ITfThreadMgrExVtbl ThreadMgrExVtbl =
 
     ThreadMgr_ActivateEx,
     ThreadMgr_GetActiveFlags
+};
+
+/* ITfThreadMgr2 shares the manager and COM identity, but has a different vtable. */
+static ITfThreadMgrEx *threadmgr2_desktop(ITfThreadMgr2 *iface)
+{
+    ThreadMgr *This = CONTAINING_RECORD(iface, ThreadMgr, ITfThreadMgr2_iface);
+    return &This->ITfThreadMgrEx_iface;
+}
+static HRESULT WINAPI ThreadMgr2_QueryInterface(ITfThreadMgr2 *iface, REFIID iid, void **out)
+{
+    return ThreadMgr_QueryInterface(threadmgr2_desktop(iface), iid, out);
+}
+static ULONG WINAPI ThreadMgr2_AddRef(ITfThreadMgr2 *iface)
+{
+    return ThreadMgr_AddRef(threadmgr2_desktop(iface));
+}
+static ULONG WINAPI ThreadMgr2_Release(ITfThreadMgr2 *iface)
+{
+    return ThreadMgr_Release(threadmgr2_desktop(iface));
+}
+static HRESULT WINAPI ThreadMgr2_Activate(ITfThreadMgr2 *iface, TfClientId *id)
+{
+    return ThreadMgr_Activate(threadmgr2_desktop(iface), id);
+}
+static HRESULT WINAPI ThreadMgr2_Deactivate(ITfThreadMgr2 *iface)
+{
+    return ThreadMgr_Deactivate(threadmgr2_desktop(iface));
+}
+static HRESULT WINAPI ThreadMgr2_CreateDocumentMgr(ITfThreadMgr2 *iface, ITfDocumentMgr **out)
+{
+    return ThreadMgr_CreateDocumentMgr(threadmgr2_desktop(iface), out);
+}
+static HRESULT WINAPI ThreadMgr2_EnumDocumentMgrs(ITfThreadMgr2 *iface, IEnumTfDocumentMgrs **out)
+{
+    return ThreadMgr_EnumDocumentMgrs(threadmgr2_desktop(iface), out);
+}
+static HRESULT WINAPI ThreadMgr2_GetFocus(ITfThreadMgr2 *iface, ITfDocumentMgr **out)
+{
+    return ThreadMgr_GetFocus(threadmgr2_desktop(iface), out);
+}
+static HRESULT WINAPI ThreadMgr2_SetFocus(ITfThreadMgr2 *iface, ITfDocumentMgr *focus)
+{
+    return ThreadMgr_SetFocus(threadmgr2_desktop(iface), focus);
+}
+static HRESULT WINAPI ThreadMgr2_IsThreadFocus(ITfThreadMgr2 *iface, BOOL *focus)
+{
+    return ThreadMgr_IsThreadFocus(threadmgr2_desktop(iface), focus);
+}
+static HRESULT WINAPI ThreadMgr2_GetFunctionProvider(ITfThreadMgr2 *iface, REFCLSID clsid, ITfFunctionProvider **out)
+{
+    return ThreadMgr_GetFunctionProvider(threadmgr2_desktop(iface), clsid, out);
+}
+static HRESULT WINAPI ThreadMgr2_EnumFunctionProviders(ITfThreadMgr2 *iface, IEnumTfFunctionProviders **out)
+{
+    return ThreadMgr_EnumFunctionProviders(threadmgr2_desktop(iface), out);
+}
+static HRESULT WINAPI ThreadMgr2_GetGlobalCompartment(ITfThreadMgr2 *iface, ITfCompartmentMgr **out)
+{
+    return ThreadMgr_GetGlobalCompartment(threadmgr2_desktop(iface), out);
+}
+static HRESULT WINAPI ThreadMgr2_ActivateEx(ITfThreadMgr2 *iface, TfClientId *id, DWORD flags)
+{
+    return ThreadMgr_ActivateEx(threadmgr2_desktop(iface), id, flags);
+}
+static HRESULT WINAPI ThreadMgr2_GetActiveFlags(ITfThreadMgr2 *iface, DWORD *flags)
+{
+    return ThreadMgr_GetActiveFlags(threadmgr2_desktop(iface), flags);
+}
+static HRESULT WINAPI ThreadMgr2_SuspendKeystrokeHandling(ITfThreadMgr2 *iface)
+{
+    FIXME("%p stub.\n", iface);
+    return E_NOTIMPL;
+}
+static HRESULT WINAPI ThreadMgr2_ResumeKeystrokeHandling(ITfThreadMgr2 *iface)
+{
+    FIXME("%p stub.\n", iface);
+    return E_NOTIMPL;
+}
+static const ITfThreadMgr2Vtbl ThreadMgr2Vtbl =
+{
+    ThreadMgr2_QueryInterface,
+    ThreadMgr2_AddRef,
+    ThreadMgr2_Release,
+    ThreadMgr2_Activate,
+    ThreadMgr2_Deactivate,
+    ThreadMgr2_CreateDocumentMgr,
+    ThreadMgr2_EnumDocumentMgrs,
+    ThreadMgr2_GetFocus,
+    ThreadMgr2_SetFocus,
+    ThreadMgr2_IsThreadFocus,
+    ThreadMgr2_GetFunctionProvider,
+    ThreadMgr2_EnumFunctionProviders,
+    ThreadMgr2_GetGlobalCompartment,
+    ThreadMgr2_ActivateEx,
+    ThreadMgr2_GetActiveFlags,
+    ThreadMgr2_SuspendKeystrokeHandling,
+    ThreadMgr2_ResumeKeystrokeHandling
 };
 
 static HRESULT WINAPI Source_QueryInterface(ITfSource *iface, REFIID iid, LPVOID *ppvOut)
@@ -1546,6 +1648,7 @@ HRESULT ThreadMgr_Constructor(IUnknown *pUnkOuter, IUnknown **ppOut)
         return E_OUTOFMEMORY;
 
     This->ITfThreadMgrEx_iface.lpVtbl = &ThreadMgrExVtbl;
+    This->ITfThreadMgr2_iface.lpVtbl = &ThreadMgr2Vtbl;
     This->ITfSource_iface.lpVtbl = &ThreadMgrSourceVtbl;
     This->ITfKeystrokeMgr_iface.lpVtbl = &KeystrokeMgrVtbl;
     This->ITfMessagePump_iface.lpVtbl = &MessagePumpVtbl;

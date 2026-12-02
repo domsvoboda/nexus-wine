@@ -1,0 +1,11 @@
+MODULE = windows.ui.core.proxy.dll
+IMPORTS = uuid combase ole32 rpcrt4
+
+SOURCES = \
+	corewindowinterop.idl \
+	factory.idl \
+	inspectable_proxy.idl \
+	registrations.rc \
+	windows.ui.core.idl
+
+dlldata_EXTRADEFS = -DWINE_REGISTER_DLL -DPROXY_DELEGATION -DPROXY_CLSID=CLSID_PSFactoryBuffer

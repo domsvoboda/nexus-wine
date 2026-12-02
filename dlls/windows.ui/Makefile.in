@@ -1,11 +1,24 @@
 MODULE  = windows.ui.dll
-IMPORTS = combase advapi32 user32
+IMPORTS = combase advapi32 user32 ole32 gdi32 shlwapi xmllite
 
 SOURCES = \
 	accessibilitysettings.c \
 	classes.idl \
+	colors.c \
+	corecursor.c \
+	corewindow.c \
+	corewindow_async.c \
+	corewindow_events.c \
+	displayinformation.c \
 	inputpane.c \
+	keyboardcapabilities.c \
+	pointervisualization.c \
+	systemnavigation.c \
 	main.c \
+	mousecapabilities.c \
+	mousedevice.c \
+	package_icon.c \
+	touchcapabilities.c \
 	uisettings.c \
 	uiviewsettings.c \
 	weakref.c

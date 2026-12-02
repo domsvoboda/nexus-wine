@@ -1,11 +1,10 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later
  * Package dependency resolution for IPackage::get_Dependencies.
  *
- * The only authoritative installed-package source available to this module is
- * the existing user-scoped WineVerifiedXvd registration catalog. Every
- * relevant match is revalidated against its signed container; a required
- * declaration that cannot be resolved is an error, never an empty collection
- * or a placeholder Package.
+ * Registered packages come from the user-scoped WineVerifiedXvd catalog and
+ * are revalidated against their signed containers. The current managed APPX
+ * launch can also supply declared framework layouts used for activation.
+ * Those layouts supply metadata without a registered deployment status.
  *
  * The returned set covers the manifest's static PackageDependency declarations
  * (framework packages, including uap6:Optional), authenticated resource
@@ -540,9 +539,16 @@ static BOOL package_dependency_main_matches( const struct package_metadata *cand
     return FALSE;
 }
 
+enum package_dependency_catalog_state
+{
+    PACKAGE_CATALOG_READABLE,
+    PACKAGE_CATALOG_MISSING,
+    PACKAGE_CATALOG_INCOMPLETE,
+};
+
 static HRESULT package_dependency_catalog( const struct package *parent, const struct package_metadata *metadata,
                                            struct package_dependency_candidate **out, UINT32 *out_count,
-                                           BOOL *out_unknown )
+                                           enum package_dependency_catalog_state *state )
 {
     static const WCHAR registered[] = L"Software\\Wine\\Appx\\RegisteredPackages";
     struct package_dependency_candidate *candidates = NULL;
@@ -555,13 +561,14 @@ static HRESULT package_dependency_catalog( const struct package *parent, const s
 
     *out = NULL;
     *out_count = 0;
-    *out_unknown = FALSE;
+    *state = PACKAGE_CATALOG_READABLE;
     if ((error = RegOpenKeyExW( HKEY_CURRENT_USER, registered, 0, KEY_READ, &root_key )))
     {
-        /* No authenticated catalog means we cannot prove that no related
-         * resource/optional package exists; a would-be empty success becomes
-         * ERROR_NOT_SUPPORTED in the caller. */
-        if (error == ERROR_FILE_NOT_FOUND) { *out_unknown = TRUE; return S_OK; }
+        if (error == ERROR_FILE_NOT_FOUND)
+        {
+            *state = PACKAGE_CATALOG_MISSING;
+            return S_OK;
+        }
         return HRESULT_FROM_WIN32(error);
     }
     if ((error = RegQueryInfoKeyW( root_key, NULL, NULL, NULL, &subkeys, &max_key,
@@ -588,7 +595,7 @@ static HRESULT package_dependency_catalog( const struct package *parent, const s
         memset( &candidate_metadata, 0, sizeof(candidate_metadata) );
         memset( &identity, 0, sizeof(identity) );
         if ((error = RegEnumKeyExW( root_key, i, name, &name_length, NULL, NULL, NULL, NULL )))
-        { *out_unknown = TRUE; continue; }
+        { *state = PACKAGE_CATALOG_INCOMPLETE; continue; }
         if (FAILED(hr = package_deployment_key_name( name, key_name ))) { hr = S_OK; continue; }
         (void)key_name;
         /* A package is never its own dependency. */
@@ -597,7 +604,7 @@ static HRESULT package_dependency_catalog( const struct package *parent, const s
         if ((error = RegOpenKeyExW( root_key, name, 0, KEY_READ, &key )))
         {
             if (relevant_name) { hr = HRESULT_FROM_WIN32(ERROR_INVALID_DATA); stop = TRUE; goto next; }
-            *out_unknown = TRUE;
+            *state = PACKAGE_CATALOG_INCOMPLETE;
             continue;
         }
         if (FAILED(hr = package_deployment_reg_dword( key, L"Ready", &ready )) || ready != 1 ||
@@ -609,7 +616,7 @@ static HRESULT package_dependency_catalog( const struct package *parent, const s
         {
             if (hr == E_OUTOFMEMORY) { stop = TRUE; goto next; }
             if (relevant_name) { hr = HRESULT_FROM_WIN32(ERROR_INVALID_DATA); stop = TRUE; goto next; }
-            *out_unknown = TRUE;
+            *state = PACKAGE_CATALOG_INCOMPLETE;
             hr = S_OK;
             goto next;
         }
@@ -617,7 +624,7 @@ static HRESULT package_dependency_catalog( const struct package *parent, const s
         {
             if (hr == E_OUTOFMEMORY) { stop = TRUE; goto next; }
             if (relevant_name) { hr = HRESULT_FROM_WIN32(ERROR_INVALID_DATA); stop = TRUE; goto next; }
-            *out_unknown = TRUE;
+            *state = PACKAGE_CATALOG_INCOMPLETE;
             hr = S_OK;
             goto next;
         }
@@ -626,14 +633,14 @@ static HRESULT package_dependency_catalog( const struct package *parent, const s
         {
             if (hr == E_OUTOFMEMORY) { stop = TRUE; goto next; }
             if (relevant_name) { stop = TRUE; goto next; }
-            *out_unknown = TRUE;
+            *state = PACKAGE_CATALOG_INCOMPLETE;
             hr = S_OK;
             goto next;
         }
         if (candidate_metadata.main_dependencies_unsupported)
         {
             if (relevant_name) { hr = HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED); stop = TRUE; goto next; }
-            *out_unknown = TRUE;
+            *state = PACKAGE_CATALOG_INCOMPLETE;
             goto next;
         }
 
@@ -711,6 +718,18 @@ done:
     return S_OK;
 }
 
+static BOOL package_dependency_identity_matches( const struct package_dependency *dependency,
+                                                 const WCHAR *name, const WCHAR *publisher,
+                                                 const PACKAGE_VERSION *version,
+                                                 UINT32 architecture, UINT32 parent_architecture )
+{
+    return dependency->has_publisher &&
+           CompareStringOrdinal( dependency->name, -1, name, -1, TRUE ) == CSTR_EQUAL &&
+           CompareStringOrdinal( dependency->publisher, -1, publisher, -1, TRUE ) == CSTR_EQUAL &&
+           package_dependency_version_ge( version, &dependency->min_version ) &&
+           package_dependency_arch_compatible( architecture, parent_architecture );
+}
+
 static struct package_dependency_candidate *package_dependency_select(
     const struct package_dependency *dependency, const struct package *parent,
     struct package_dependency_candidate *candidates, UINT32 count )
@@ -725,15 +744,11 @@ static struct package_dependency_candidate *package_dependency_select(
         BOOL candidate_exact, best_exact;
 
         if (!candidate->static_match) continue;
-        if (!dependency->has_publisher) continue;
         if (!wcscmp( candidate->full_name, parent_id->full_name )) continue;
         if (candidate->resource_id[0]) continue;
-        if (CompareStringOrdinal( dependency->name, -1, candidate->name, -1, TRUE ) != CSTR_EQUAL ||
-            CompareStringOrdinal( dependency->publisher, -1, candidate->publisher, -1, TRUE ) != CSTR_EQUAL)
-            continue;
-        if (!package_dependency_version_ge( &candidate->version, &dependency->min_version )) continue;
-        if (!package_dependency_arch_compatible( candidate->architecture,
-                                                 parent_id->identity->processorArchitecture )) continue;
+        if (!package_dependency_identity_matches( dependency, candidate->name, candidate->publisher,
+                &candidate->version, candidate->architecture,
+                parent_id->identity->processorArchitecture )) continue;
         if (!best) { best = candidate; continue; }
         if (package_dependency_version_ge( &candidate->version, &best->version ) &&
             !package_dependency_version_equal( &candidate->version, &best->version ))
@@ -766,8 +781,8 @@ static HRESULT package_dependency_child( const struct package_dependency_candida
         IPackageId_Release( package_id );
         return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
     }
-    return package_create_verified( package_id, candidate->root, candidate->manifest,
-                                    candidate->manifest_length, out );
+    return package_create_from_manifest( package_id, candidate->root, candidate->manifest,
+                                         candidate->manifest_length, S_OK, out );
 }
 
 static HRESULT package_dependency_add( IPackage **items, UINT32 *count,
@@ -786,13 +801,91 @@ static HRESULT package_dependency_add( IPackage **items, UINT32 *count,
     return S_OK;
 }
 
+static HRESULT package_dependency_layout_id( struct package_manifest_identity *identity,
+                                             IPackageId **out )
+{
+    WCHAR publisher_id[14], family_name[66], full_name[160];
+    BCRYPT_ALG_HANDLE sha;
+    BYTE hash[32];
+    PACKAGE_ID id = {0};
+    UINT32 length = ARRAY_SIZE(full_name);
+    NTSTATUS status;
+    LONG error;
+
+    if (BCryptOpenAlgorithmProvider( &sha, BCRYPT_SHA256_ALGORITHM, NULL, 0 )) return E_FAIL;
+    status = BCryptHash( sha, NULL, 0, (BYTE *)identity->publisher,
+                         wcslen(identity->publisher) * sizeof(WCHAR), hash, sizeof(hash) );
+    BCryptCloseAlgorithmProvider( sha, 0 );
+    if (status) return E_FAIL;
+
+    encode_package_publisher_id( hash, publisher_id );
+
+    id.name = identity->name;
+    id.publisher = identity->publisher;
+    id.publisherId = publisher_id;
+    id.resourceId = identity->resource_id;
+    id.processorArchitecture = identity->architecture;
+    id.version = identity->version;
+    if ((error = PackageFullNameFromId( &id, &length, full_name ))) return HRESULT_FROM_WIN32(error);
+    if (swprintf( family_name, ARRAY_SIZE(family_name), L"%s_%s", id.name, id.publisherId ) < 0)
+        return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+    return package_id_create_from( &id, full_name, family_name, out );
+}
+
+/* Use the same launch-scoped framework lookup as WinRT activation. A package
+ * reached this way has identity metadata, but no authenticated XVD registration. */
+static HRESULT package_dependency_launch_framework( const struct package *parent,
+                                                    const struct package_dependency *dependency, IPackage **out )
+{
+    HRESULT (WINAPI *find_framework)(const WCHAR *, WCHAR **);
+    const struct package_id *parent_id = impl_from_IPackageId( parent->id );
+    struct package_manifest_identity identity;
+    struct package_metadata metadata = {0};
+    BYTE *manifest = NULL;
+    WCHAR *root = NULL;
+    IPackageId *id;
+    DWORD length;
+    HMODULE combase;
+    boolean development;
+    HRESULT hr;
+
+    if (!parent->current || !parent->root) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    hr = package_launch_development_mode( parent->root, parent_id->full_name, &development );
+    if (hr == E_NOTIMPL) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+    if (FAILED(hr)) return hr;
+    if (!(combase = GetModuleHandleW(L"combase.dll")) ||
+        !(find_framework = (void *)GetProcAddress(combase, "__wine_get_framework_package_path")))
+        return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+
+    if (FAILED(hr = find_framework(dependency->name, &root))) return hr;
+    if (FAILED(hr = package_deployment_manifest(root, &manifest, &length))) goto done;
+    if (FAILED(hr = package_metadata_parse(manifest, length, NULL, TRUE, &metadata, &identity))) goto done;
+    if (!metadata.framework || metadata.resource || identity.resource_id[0] ||
+        !package_dependency_identity_matches( dependency, identity.name, identity.publisher,
+                &identity.version, identity.architecture,
+                parent_id->identity->processorArchitecture ))
+    {
+        hr = HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        goto done;
+    }
+    if (FAILED(hr = package_dependency_layout_id(&identity, &id))) goto done;
+    hr = package_create_from_manifest(id, root, manifest, length, E_NOTIMPL, out);
+
+done:
+    package_metadata_clear(&metadata);
+    free(manifest);
+    CoTaskMemFree(root);
+    return hr;
+}
+
 static HRESULT WINAPI package_get_Dependencies( IPackage *iface, IVectorView_Package **value )
 {
     struct package *impl = impl_from_IPackage( iface );
     struct package_dependency_candidate *candidates = NULL;
     IPackage **items = NULL;
     UINT32 dependency_count, candidate_count = 0, item_count = 0, i, j;
-    BOOL catalog_unknown = FALSE;
+    enum package_dependency_catalog_state catalog_state;
+    BOOL launch_framework = FALSE;
     HRESULT hr;
 
     if (!value) return E_INVALIDARG;
@@ -803,7 +896,7 @@ static HRESULT WINAPI package_get_Dependencies( IPackage *iface, IVectorView_Pac
     dependency_count = impl->metadata.dependency_count;
 
     if (FAILED(hr = package_dependency_catalog( impl, &impl->metadata, &candidates,
-                                                &candidate_count, &catalog_unknown )))
+                                                &candidate_count, &catalog_state )))
         return hr;
     if (dependency_count + candidate_count &&
         !(items = calloc( dependency_count + candidate_count, sizeof(*items) )))
@@ -815,6 +908,15 @@ static HRESULT WINAPI package_get_Dependencies( IPackage *iface, IVectorView_Pac
             package_dependency_select( &impl->metadata.dependencies[i], impl, candidates, candidate_count );
         if (!selected)
         {
+            hr = package_dependency_launch_framework( impl, &impl->metadata.dependencies[i],
+                                                      &items[item_count] );
+            if (SUCCEEDED(hr))
+            {
+                launch_framework = TRUE;
+                ++item_count;
+                continue;
+            }
+            if (hr != HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) goto done;
             if (impl->metadata.dependencies[i].optional) continue;
             WARN( "declared dependency %s / %s is not installed or authenticated.\n",
                   debugstr_w(impl->metadata.dependencies[i].name),
@@ -858,9 +960,12 @@ static HRESULT WINAPI package_get_Dependencies( IPackage *iface, IVectorView_Pac
         if (FAILED(hr = package_dependency_add( items, &item_count, &candidates[i] ))) goto done;
     }
 
-    if (catalog_unknown)
+    /* A managed APPX launch can supply its own framework graph without an
+     * XVD registration catalog. Unreadable entries still invalidate a catalog. */
+    if (catalog_state == PACKAGE_CATALOG_INCOMPLETE ||
+        (catalog_state == PACKAGE_CATALOG_MISSING && !launch_framework))
     {
-        WARN( "authenticated package catalog has an unreadable entry; refusing a partial dependency set.\n" );
+        WARN( "authenticated package catalog could not be used; refusing a partial dependency set.\n" );
         hr = HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
         goto done;
     }

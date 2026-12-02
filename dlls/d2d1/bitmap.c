@@ -524,13 +524,32 @@ HRESULT d2d_bitmap_create(struct d2d_device_context *context, D2D1_SIZE_U size, 
     return *bitmap ? S_OK : E_OUTOFMEMORY;
 }
 
+static HRESULT d2d_get_surface_resource(IDXGISurface *surface, REFIID iid, void **resource)
+{
+    IDXGISurface2 *surface2;
+    UINT subresource;
+    HRESULT hr;
+
+    if (SUCCEEDED(hr = IDXGISurface_QueryInterface(surface, iid, resource))) return hr;
+    if (FAILED(hr = IDXGISurface_QueryInterface(surface, &IID_IDXGISurface2, (void **)&surface2))) return hr;
+    hr = IDXGISurface2_GetResource(surface2, iid, resource, &subresource);
+    IDXGISurface2_Release(surface2);
+    if (SUCCEEDED(hr) && subresource)
+    {
+        IUnknown_Release((IUnknown *)*resource);
+        *resource = NULL;
+        return E_NOTIMPL;
+    }
+    return hr;
+}
+
 unsigned int d2d_get_bitmap_options_for_surface(IDXGISurface *surface)
 {
     D3D11_TEXTURE2D_DESC desc;
     unsigned int options = 0;
     ID3D11Texture2D *texture;
 
-    if (FAILED(IDXGISurface_QueryInterface(surface, &IID_ID3D11Texture2D, (void **)&texture)))
+    if (FAILED(d2d_get_surface_resource(surface, &IID_ID3D11Texture2D, (void **)&texture)))
         return 0;
 
     ID3D11Texture2D_GetDesc(texture, &desc);
@@ -621,7 +640,7 @@ HRESULT d2d_bitmap_create_shared(struct d2d_device_context *context, REFIID iid,
         ID3D11Device *device;
         HRESULT hr;
 
-        if (FAILED(IDXGISurface_QueryInterface(surface, &IID_ID3D11Resource, (void **)&resource)))
+        if (FAILED(d2d_get_surface_resource(surface, &IID_ID3D11Resource, (void **)&resource)))
         {
             WARN("Failed to get d3d resource from dxgi surface.\n");
             return E_FAIL;
@@ -674,6 +693,11 @@ HRESULT d2d_bitmap_create_shared(struct d2d_device_context *context, REFIID iid,
         pixel_size.height = surface_desc.Height;
 
         d2d_bitmap_init(*bitmap, context, resource, pixel_size, &d);
+        if ((*bitmap)->surface)
+        {
+            IDXGISurface_Release((*bitmap)->surface);
+            IDXGISurface_AddRef((*bitmap)->surface = surface);
+        }
         ID3D11Resource_Release(resource);
         TRACE("Created bitmap %p.\n", *bitmap);
 

@@ -18,6 +18,8 @@
 
 #ifdef __WIDL__
 #pragma winrt ns_prefix
+#pragma makedep ident
+#pragma makedep proxy
 #endif
 
 import "inspectable.idl";
@@ -55,6 +57,7 @@ namespace Windows.UI.Core {
     typedef struct CoreProximityEvaluation CoreProximityEvaluation;
 
     interface IAcceleratorKeyEventArgs;
+    interface IAcceleratorKeyEventArgs2;
     interface IAutomationProviderRequestedEventArgs;
     interface ICharacterReceivedEventArgs;
     interface IClosestInteractiveBoundsRequestedEventArgs;
@@ -80,6 +83,9 @@ namespace Windows.UI.Core {
     interface IVisibilityChangedEventArgs;
     interface IWindowActivatedEventArgs;
     interface IWindowSizeChangedEventArgs;
+    interface ISystemNavigationManager;
+    interface ISystemNavigationManagerStatics;
+    interface IBackRequestedEventArgs;
 
     runtimeclass AutomationProviderRequestedEventArgs;
     runtimeclass AcceleratorKeyEventArgs;
@@ -97,8 +103,11 @@ namespace Windows.UI.Core {
     runtimeclass VisibilityChangedEventArgs;
     runtimeclass WindowActivatedEventArgs;
     runtimeclass WindowSizeChangedEventArgs;
+    runtimeclass SystemNavigationManager;
+    runtimeclass BackRequestedEventArgs;
 
     declare {
+        interface Windows.Foundation.EventHandler<Windows.UI.Core.BackRequestedEventArgs *>;
         interface Windows.Foundation.TypedEventHandler<Windows.UI.Core.CoreDispatcher *, Windows.UI.Core.AcceleratorKeyEventArgs *>;
         interface Windows.Foundation.TypedEventHandler<Windows.UI.Core.CoreWindow *, IInspectable *>;
         interface Windows.Foundation.TypedEventHandler<Windows.UI.Core.CoreWindow *, Windows.UI.Core.AutomationProviderRequestedEventArgs *>;
@@ -264,6 +273,17 @@ namespace Windows.UI.Core {
         [propget] HRESULT EventType([out, retval] Windows.UI.Core.CoreAcceleratorKeyEventType *value);
         [propget] HRESULT VirtualKey([out, retval] Windows.System.VirtualKey *value);
         [propget] HRESULT KeyStatus([out, retval] Windows.UI.Core.CorePhysicalKeyStatus *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        exclusiveto(Windows.UI.Core.AcceleratorKeyEventArgs),
+        uuid(d300a9f6-2f7e-4873-a555-166e596ee1c5)
+    ]
+    interface IAcceleratorKeyEventArgs2 : IInspectable
+        requires Windows.UI.Core.ICoreWindowEventArgs
+    {
+        [propget] HRESULT DeviceId([out, retval] HSTRING *value);
     }
 
     [
@@ -581,6 +601,32 @@ namespace Windows.UI.Core {
         [propget] HRESULT Size([out, retval] Windows.Foundation.Size *value);
     }
 
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Core.SystemNavigationManager),
+     uuid(93023118-cf50-42a6-9706-69107fa122e1)]
+    interface ISystemNavigationManager : IInspectable
+    {
+        [eventadd] HRESULT BackRequested([in] Windows.Foundation.EventHandler<Windows.UI.Core.BackRequestedEventArgs *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT BackRequested([in] EventRegistrationToken token);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Core.SystemNavigationManager),
+     uuid(dc52b5ce-bee0-4305-8c54-68228ed683b5)]
+    interface ISystemNavigationManagerStatics : IInspectable
+    {
+        HRESULT GetForCurrentView([out, retval] Windows.UI.Core.SystemNavigationManager **value);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.UI.Core.BackRequestedEventArgs),
+     uuid(d603d28a-e411-4a4e-ba41-6a327a8675bc)]
+    interface IBackRequestedEventArgs : IInspectable
+    {
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile),
+     static(Windows.UI.Core.ISystemNavigationManagerStatics, Windows.Foundation.UniversalApiContract, 1.0)]
+    runtimeclass SystemNavigationManager { [default] interface Windows.UI.Core.ISystemNavigationManager; }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass BackRequestedEventArgs { [default] interface Windows.UI.Core.IBackRequestedEventArgs; }
+
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
         marshaling_behavior(agile)
@@ -588,6 +634,7 @@ namespace Windows.UI.Core {
     runtimeclass AcceleratorKeyEventArgs
     {
         [default] interface Windows.UI.Core.IAcceleratorKeyEventArgs;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.UI.Core.IAcceleratorKeyEventArgs2;
         interface Windows.UI.Core.ICoreWindowEventArgs;
     }
 

@@ -3,6 +3,7 @@ IMPORTS   = combase uuid user32
 
 SOURCES = \
 	combase.rc \
+	context.c \
 	roapi.c \
 	string.c \
 	wine.combase.test.c \

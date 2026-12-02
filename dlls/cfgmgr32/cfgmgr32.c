@@ -707,10 +707,20 @@ static const struct property_desc device_properties[] =
     { &DEVPKEY_Device_SafeRemovalRequiredOverride,  DEVPROP_TYPE_BOOLEAN },
 };
 
-static LSTATUS query_device_property( HKEY hkey, const struct device *dev, struct property *prop )
+static UINT format_device_instance_id( const struct device *dev, WCHAR *buffer, ULONG size )
+{
+    return swprintf( buffer, size, L"%s\\%s\\%s", dev->enumerator, dev->device, dev->instance );
+}
+
+LSTATUS query_device_property( HKEY hkey, const struct device *dev, struct property *prop )
 {
     if (!memcmp( &DEVPKEY_Device_InstanceId, &prop->key, sizeof(prop->key) ))
-        return return_property_string( prop, dev->instance );
+    {
+        WCHAR path[3 * MAX_PATH];
+
+        format_device_instance_id( dev, path, ARRAY_SIZE(path) );
+        return return_property_string( prop, path );
+    }
 
     for (UINT i = 0; i < ARRAY_SIZE(device_properties); i++)
     {
@@ -832,8 +842,8 @@ static LSTATUS enum_device_instances( HKEY root, struct device *dev, const DEVPR
         if ((err = matches_device_property( hkey, dev, key, value )) == ERROR_NO_MATCH) err = ERROR_SUCCESS;
         else if (!err)
         {
-            WCHAR path[MAX_PATH];
-            len = swprintf( path, ARRAY_SIZE(path), L"%s\\%s\\%s", dev->enumerator, dev->device, dev->instance );
+            WCHAR path[3 * MAX_PATH];
+            len = format_device_instance_id( dev, path, ARRAY_SIZE(path) );
             err = callback( hkey, dev, path, len + 1, context );
         }
         RegCloseKey( hkey );
@@ -861,7 +871,7 @@ static LSTATUS enum_enumerator_devices( HKEY root, struct device *dev, const WCH
     return err;
 }
 
-static LSTATUS enum_devices( const WCHAR *filter, const DEVPROPKEY *key, const WCHAR *value, BOOL all, enum_objects_cb callback, void *context )
+LSTATUS enum_devices( const WCHAR *filter, const DEVPROPKEY *key, const WCHAR *value, BOOL all, enum_objects_cb callback, void *context )
 {
     WCHAR enumerator[MAX_PATH], *device = NULL;
     LSTATUS err = ERROR_SUCCESS;

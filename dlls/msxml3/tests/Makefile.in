@@ -1,9 +1,10 @@
 TESTDLL   = msxml3.dll
-IMPORTS   = oleaut32 ole32 user32 shlwapi
+IMPORTS   = oleaut32 ole32 user32 shlwapi ws2_32
 
 SOURCES = \
 	domdoc.c \
 	httpreq.c \
+	xhr2.c \
 	rsrc.rc \
 	saxreader.c \
 	schema.c \

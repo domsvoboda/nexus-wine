@@ -101,8 +101,10 @@ static HRESULT WINAPI uiviewsettings_GetTrustLevel( IUIViewSettings *iface, Trus
 
 static HRESULT WINAPI uiviewsettings_get_UserInteractionMode( IUIViewSettings *iface, enum UserInteractionMode *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    if (!value) return E_POINTER;
+    if (GetSystemMetrics( SM_DIGITIZER ) & (NID_INTEGRATED_TOUCH | NID_EXTERNAL_TOUCH)) return E_NOTIMPL;
+    *value = UserInteractionMode_Mouse;
+    return S_OK;
 }
 
 static const struct IUIViewSettingsVtbl uiviewsettings_vtbl =

@@ -636,8 +636,10 @@ BOOL WINAPI CryptReleaseContext (HCRYPTPROV hProv, DWORD dwFlags)
 	{
 		static unsigned int once;
 		char sgi[64];
+		DWORD error;
 
 		ret = pProv->pFuncs->pCPReleaseContext(pProv->hPrivate, dwFlags);
+		error = GetLastError();
 		pProv->dwMagic = 0;
 		if(GetEnvironmentVariableA("SteamGameId", sgi, sizeof(sgi)) && !strcmp(sgi, "1252330"))
 		{
@@ -654,6 +656,7 @@ BOOL WINAPI CryptReleaseContext (HCRYPTPROV hProv, DWORD dwFlags)
 		CRYPT_Free(pProv->pVTable);
 		CRYPT_Free(pProv->pFuncs);
 		CRYPT_Free(pProv);
+		SetLastError(error);
 	}
 	return ret;
 }

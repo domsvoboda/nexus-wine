@@ -26,3 +26,14 @@ import "windows.ui.idl";
 namespace Windows.UI {
     runtimeclass ColorHelper;
 }
+
+namespace Windows.UI.Xaml {
+    runtimeclass Application;
+    runtimeclass Window;
+}
+
+namespace Windows.UI.Xaml.Controls {
+    runtimeclass Button;
+    runtimeclass StackPanel;
+    runtimeclass TextBlock;
+}

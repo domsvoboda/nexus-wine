@@ -363,3 +363,89 @@ HRESULT async( IUnknown *invoker, IUnknown *param, PROPVARIANT *result, BOOL cal
 
     return S_OK;
 }
+struct device_information_update
+{
+    IDeviceInformationUpdate IDeviceInformationUpdate_iface;
+    LONG ref;
+    IDeviceInformation *info;
+};
+
+static HRESULT WINAPI update_QueryInterface( IDeviceInformationUpdate *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
+        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IDeviceInformationUpdate ))
+    {
+        *out = iface;
+        IDeviceInformationUpdate_AddRef( iface );
+        return S_OK;
+    }
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI update_AddRef( IDeviceInformationUpdate *iface )
+{
+    struct device_information_update *impl = CONTAINING_RECORD( iface, struct device_information_update, IDeviceInformationUpdate_iface );
+    return InterlockedIncrement( &impl->ref );
+}
+
+static ULONG WINAPI update_Release( IDeviceInformationUpdate *iface )
+{
+    struct device_information_update *impl = CONTAINING_RECORD( iface, struct device_information_update, IDeviceInformationUpdate_iface );
+    ULONG ref = InterlockedDecrement( &impl->ref );
+    if (!ref) { IDeviceInformation_Release( impl->info ); free( impl ); }
+    return ref;
+}
+
+static HRESULT WINAPI update_GetIids( IDeviceInformationUpdate *iface, ULONG *count, IID **iids )
+{
+    if (!count || !iids) return E_POINTER;
+    if (!(*iids = CoTaskMemAlloc( sizeof(**iids) ))) return E_OUTOFMEMORY;
+    **iids = IID_IDeviceInformationUpdate;
+    *count = 1;
+    return S_OK;
+}
+
+static HRESULT WINAPI update_GetRuntimeClassName( IDeviceInformationUpdate *iface, HSTRING *name )
+{
+    static const WCHAR name_str[] = L"Windows.Devices.Enumeration.DeviceInformationUpdate";
+    return WindowsCreateString( name_str, ARRAY_SIZE(name_str) - 1, name );
+}
+
+static HRESULT WINAPI update_GetTrustLevel( IDeviceInformationUpdate *iface, TrustLevel *level )
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI update_get_Id( IDeviceInformationUpdate *iface, HSTRING *id )
+{
+    struct device_information_update *impl = CONTAINING_RECORD( iface, struct device_information_update, IDeviceInformationUpdate_iface );
+    return IDeviceInformation_get_Id( impl->info, id );
+}
+
+static HRESULT WINAPI update_get_Properties( IDeviceInformationUpdate *iface, IMapView_HSTRING_IInspectable **properties )
+{
+    struct device_information_update *impl = CONTAINING_RECORD( iface, struct device_information_update, IDeviceInformationUpdate_iface );
+    return IDeviceInformation_get_Properties( impl->info, properties );
+}
+
+static const IDeviceInformationUpdateVtbl update_vtbl =
+{
+    update_QueryInterface, update_AddRef, update_Release, update_GetIids,
+    update_GetRuntimeClassName, update_GetTrustLevel, update_get_Id, update_get_Properties
+};
+
+HRESULT device_information_update_create( const DEV_OBJECT *obj, IDeviceInformationUpdate **out )
+{
+    struct device_information_update *impl;
+    HRESULT hr;
+    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
+    impl->IDeviceInformationUpdate_iface.lpVtbl = &update_vtbl;
+    impl->ref = 1;
+    if (FAILED(hr = device_information_create( obj, &impl->info ))) { free( impl ); return hr; }
+    *out = &impl->IDeviceInformationUpdate_iface;
+    return S_OK;
+}

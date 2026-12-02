@@ -26,6 +26,7 @@ WINE_DEFAULT_DEBUG_CHANNEL(web);
 struct json_object
 {
     IJsonObject IJsonObject_iface;
+    IMap_HSTRING_IJsonValue IMap_iface;
     LONG ref;
     IMap_HSTRING_IInspectable *members;
 };
@@ -48,6 +49,13 @@ static HRESULT WINAPI json_object_QueryInterface( IJsonObject *iface, REFIID iid
     {
         *out = &impl->IJsonObject_iface;
         IInspectable_AddRef( *out );
+        return S_OK;
+    }
+
+    if (IsEqualGUID( iid, &IID_IMap_HSTRING_IJsonValue ))
+    {
+        *out = &impl->IMap_iface;
+        IJsonObject_AddRef( iface );
         return S_OK;
     }
 
@@ -96,6 +104,51 @@ static HRESULT WINAPI json_object_GetTrustLevel( IJsonObject *iface, TrustLevel 
     FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
     return E_NOTIMPL;
 }
+
+static struct json_object *impl_from_map( IMap_HSTRING_IJsonValue *iface )
+{
+    return CONTAINING_RECORD( iface, struct json_object, IMap_iface );
+}
+static HRESULT WINAPI map_QueryInterface( IMap_HSTRING_IJsonValue *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    return IJsonObject_QueryInterface( &impl_from_map(iface)->IJsonObject_iface, iid, out );
+}
+static ULONG WINAPI map_AddRef( IMap_HSTRING_IJsonValue *iface )
+{ return IJsonObject_AddRef( &impl_from_map(iface)->IJsonObject_iface ); }
+static ULONG WINAPI map_Release( IMap_HSTRING_IJsonValue *iface )
+{ return IJsonObject_Release( &impl_from_map(iface)->IJsonObject_iface ); }
+static HRESULT WINAPI map_GetIids( IMap_HSTRING_IJsonValue *iface, ULONG *count, IID **out )
+{ return IJsonObject_GetIids( &impl_from_map(iface)->IJsonObject_iface, count, out ); }
+static HRESULT WINAPI map_GetRuntimeClassName( IMap_HSTRING_IJsonValue *iface, HSTRING *out )
+{ return IJsonObject_GetRuntimeClassName( &impl_from_map(iface)->IJsonObject_iface, out ); }
+static HRESULT WINAPI map_GetTrustLevel( IMap_HSTRING_IJsonValue *iface, TrustLevel *out )
+{ return IJsonObject_GetTrustLevel( &impl_from_map(iface)->IJsonObject_iface, out ); }
+static HRESULT WINAPI map_Lookup( IMap_HSTRING_IJsonValue *iface, HSTRING key, IJsonValue **out )
+{
+    if (!out) return E_POINTER;
+    return IMap_HSTRING_IInspectable_Lookup( impl_from_map(iface)->members, key, (IInspectable **)out );
+}
+static HRESULT WINAPI map_get_Size( IMap_HSTRING_IJsonValue *iface, UINT32 *out )
+{ return IMap_HSTRING_IInspectable_get_Size( impl_from_map(iface)->members, out ); }
+static HRESULT WINAPI map_HasKey( IMap_HSTRING_IJsonValue *iface, HSTRING key, boolean *out )
+{ return IMap_HSTRING_IInspectable_HasKey( impl_from_map(iface)->members, key, out ); }
+static HRESULT WINAPI map_GetView( IMap_HSTRING_IJsonValue *iface, IMapView_HSTRING_IJsonValue **out )
+{ if (!out) return E_POINTER; *out = NULL; return E_NOTIMPL; }
+static HRESULT WINAPI map_Insert( IMap_HSTRING_IJsonValue *iface, HSTRING key, IJsonValue *value, boolean *replaced )
+{
+    if (!value) return E_INVALIDARG;
+    return IMap_HSTRING_IInspectable_Insert( impl_from_map(iface)->members, key, (IInspectable *)value, replaced );
+}
+static HRESULT WINAPI map_Remove( IMap_HSTRING_IJsonValue *iface, HSTRING key )
+{ return IMap_HSTRING_IInspectable_Remove( impl_from_map(iface)->members, key ); }
+static HRESULT WINAPI map_Clear( IMap_HSTRING_IJsonValue *iface )
+{ return IMap_HSTRING_IInspectable_Clear( impl_from_map(iface)->members ); }
+static const IMap_HSTRING_IJsonValueVtbl map_vtbl =
+{
+    map_QueryInterface, map_AddRef, map_Release, map_GetIids, map_GetRuntimeClassName, map_GetTrustLevel,
+    map_Lookup, map_get_Size, map_HasKey, map_GetView, map_Insert, map_Remove, map_Clear
+};
 
 static HRESULT WINAPI json_object_GetNamedValue( IJsonObject *iface, HSTRING name, IJsonValue **value )
 {
@@ -317,6 +370,7 @@ static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInsp
     if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
 
     impl->IJsonObject_iface.lpVtbl = &json_object_vtbl;
+    impl->IMap_iface.lpVtbl = &map_vtbl;
     impl->ref = 1;
 
     WindowsCreateStringReference( RuntimeClass_Windows_Foundation_Collections_PropertySet, wcslen( RuntimeClass_Windows_Foundation_Collections_PropertySet ),

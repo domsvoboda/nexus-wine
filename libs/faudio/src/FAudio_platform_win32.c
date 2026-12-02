@@ -51,13 +51,16 @@ struct FAudioWin32PlatformData
 {
 	IAudioClient *client;
 	HANDLE audioThread;
+	HANDLE audioEvent;
 	HANDLE stopEvent;
+	HANDLE startupEvent;
+	HRESULT startupResult;
 };
 
 struct FAudioAudioClientThreadArgs
 {
 	WAVEFORMATEXTENSIBLE format;
-	IAudioClient *client;
+	struct FAudioWin32PlatformData *platform;
 	HANDLE events[2];
 	FAudio *audio;
 	UINT updateSize;
@@ -68,29 +71,17 @@ void FAudio_Log(char const *msg)
 	OutputDebugStringA(msg);
 }
 
-static HMODULE kernelbase = NULL;
-static HRESULT (WINAPI *my_SetThreadDescription)(HANDLE, PCWSTR) = NULL;
-
-static void FAudio_resolve_SetThreadDescription(void)
-{
-	kernelbase = LoadLibraryA("kernelbase.dll");
-	if (!kernelbase)
-		return;
-
-	my_SetThreadDescription = (HRESULT (WINAPI *)(HANDLE, PCWSTR)) GetProcAddress(kernelbase, "SetThreadDescription");
-	if (!my_SetThreadDescription)
-	{
-		FreeLibrary(kernelbase);
-		kernelbase = NULL;
-	}
-}
-
 static void FAudio_set_thread_name(char const *name)
 {
+	HRESULT (WINAPI *set_description)(HANDLE, PCWSTR);
+	HMODULE kernelbase = GetModuleHandleA("kernelbase.dll");
 	int ret;
 	WCHAR *nameW;
 
-	if (!my_SetThreadDescription)
+	if (!kernelbase)
+		return;
+	set_description = (HRESULT (WINAPI *)(HANDLE, PCWSTR)) GetProcAddress(kernelbase, "SetThreadDescription");
+	if (!set_description)
 		return;
 
 	ret = MultiByteToWideChar(CP_UTF8, 0, name, -1, NULL, 0);
@@ -101,7 +92,7 @@ static void FAudio_set_thread_name(char const *name)
 
 	ret = MultiByteToWideChar(CP_UTF8, 0, name, -1, nameW, ret);
 	if (ret)
-		my_SetThreadDescription(GetCurrentThread(), nameW);
+		set_description(GetCurrentThread(), nameW);
 
 	FAudio_free(nameW);
 }
@@ -153,48 +144,45 @@ static HRESULT FAudio_FillAudioClientBuffer(
 static DWORD WINAPI FAudio_AudioClientThread(void *user)
 {
 	struct FAudioAudioClientThreadArgs *args = user;
-	IAudioRenderClient *render_client;
-	HRESULT hr = S_OK;
-	UINT frames, padding = 0;
+	struct FAudioWin32PlatformData *data = args->platform;
+	IAudioRenderClient *render_client = NULL;
+	HRESULT hr, apartment;
+	UINT frames, padding;
+	BYTE *buffer;
 
 	FAudio_set_thread_name(__func__);
+	apartment = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+	hr = apartment;
+	if (SUCCEEDED(hr))
+		hr = IAudioClient_GetService(data->client, &IID_IAudioRenderClient, (void **)&render_client);
+	if (SUCCEEDED(hr))
+		hr = IAudioClient_GetBufferSize(data->client, &frames);
+	/* Prime the endpoint without running app callbacks before voice creation returns. */
+	if (SUCCEEDED(hr))
+		hr = IAudioRenderClient_GetBuffer(render_client, frames, &buffer);
+	if (SUCCEEDED(hr))
+		hr = IAudioRenderClient_ReleaseBuffer(render_client, frames, AUDCLNT_BUFFERFLAGS_SILENT);
+	if (SUCCEEDED(hr))
+		hr = IAudioClient_Start(data->client);
 
-	hr = IAudioClient_GetService(
-		args->client,
-		&IID_IAudioRenderClient,
-		(void **)&render_client
-	);
-	FAudio_assert(!FAILED(hr) && "Failed to get IAudioRenderClient service!");
-
-	hr = IAudioClient_GetBufferSize(args->client, &frames);
-	FAudio_assert(!FAILED(hr) && "Failed to get IAudioClient buffer size!");
-
-	hr = FAudio_FillAudioClientBuffer(args, render_client, frames, 0);
-	FAudio_assert(!FAILED(hr) && "Failed to initialize IAudioClient buffer!");
-
-	hr = IAudioClient_Start(args->client);
-	FAudio_assert(!FAILED(hr) && "Failed to start IAudioClient!");
-
-	while (WaitForMultipleObjects(2, args->events, FALSE, INFINITE) == WAIT_OBJECT_0)
+	data->startupResult = hr;
+	SetEvent(data->startupEvent);
+	if (SUCCEEDED(hr))
 	{
-		hr = IAudioClient_GetCurrentPadding(args->client, &padding);
-		if (hr == AUDCLNT_E_DEVICE_INVALIDATED)
+		while (WaitForMultipleObjects(2, args->events, FALSE, INFINITE) == WAIT_OBJECT_0 + 1)
 		{
-			/* Device was removed, just exit */
-			break;
+			hr = IAudioClient_GetCurrentPadding(data->client, &padding);
+			if (FAILED(hr)) break;
+			hr = FAudio_FillAudioClientBuffer(args, render_client, frames, padding);
+			if (FAILED(hr)) break;
 		}
-		FAudio_assert(!FAILED(hr) && "Failed to get IAudioClient current padding!");
-
-		hr = FAudio_FillAudioClientBuffer(args, render_client, frames, padding);
-		FAudio_assert(!FAILED(hr) && "Failed to fill IAudioClient buffer!");
+		IAudioClient_Stop(data->client);
 	}
 
-	hr = IAudioClient_Stop(args->client);
-	FAudio_assert(!FAILED(hr) && "Failed to stop IAudioClient!");
-
-	IAudioRenderClient_Release(render_client);
+	if (render_client) IAudioRenderClient_Release(render_client);
+	if (SUCCEEDED(apartment)) CoUninitialize();
 	FAudio_free(args);
-	return 0;
+	return hr;
 }
 
 /* Sets `defaultDeviceIndex` to the default audio device index in
@@ -340,12 +328,12 @@ void FAudio_PlatformInit(
 	uint32_t *updateSize,
 	void** platformDevice
 ) {
-	struct FAudioAudioClientThreadArgs *args;
-	struct FAudioWin32PlatformData *data;
+	struct FAudioAudioClientThreadArgs *args = NULL;
+	struct FAudioWin32PlatformData *data = NULL;
+	HANDLE startup[2];
 	REFERENCE_TIME duration;
 	IMMDevice *device = NULL;
 	HRESULT hr;
-	HANDLE audioEvent = NULL;
 	BOOL has_sse2 = IsProcessorFeaturePresent(PF_XMMI64_INSTRUCTIONS_AVAILABLE);
 #if defined(__aarch64__) || defined(_M_ARM64) || defined(__arm64ec__) || defined(_M_ARM64EC)
 	BOOL has_neon = TRUE;
@@ -355,17 +343,17 @@ void FAudio_PlatformInit(
 	BOOL has_neon = FALSE;
 #endif
 	FAudio_INTERNAL_InitSIMDFunctions(has_sse2, has_neon);
-	FAudio_resolve_SetThreadDescription();
 
 	FAudio_PlatformAddRef();
 
 	*platformDevice = NULL;
 
 	args = FAudio_malloc(sizeof(*args));
-	FAudio_assert(!!args && "Failed to allocate FAudio thread args!");
+	if (!args) goto failed;
+	FAudio_zero(args, sizeof(*args));
 
 	data = FAudio_malloc(sizeof(*data));
-	FAudio_assert(!!data && "Failed to allocate FAudio platform data!");
+	if (!data) goto failed;
 	FAudio_zero(data, sizeof(*data));
 
 	args->format.Format.wFormatTag = mixFormat->Format.wFormatTag;
@@ -387,14 +375,17 @@ void FAudio_PlatformInit(
 		);
 	}
 
-	audioEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
-	FAudio_assert(!!audioEvent && "Failed to create FAudio thread buffer event!");
+	data->audioEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
+	if (!data->audioEvent) goto failed;
 
 	data->stopEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
-	FAudio_assert(!!data->stopEvent && "Failed to create FAudio thread stop event!");
+	if (!data->stopEvent) goto failed;
+
+	data->startupEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
+	if (!data->startupEvent) goto failed;
 
 	hr = FAudio_OpenDevice(deviceIndex, &device);
-	FAudio_assert(!FAILED(hr) && "Failed to get audio device!");
+	if (FAILED(hr)) goto failed;
 
 	hr = IMMDevice_Activate(
 		device,
@@ -403,8 +394,8 @@ void FAudio_PlatformInit(
 		NULL,
 		(void **)&data->client
 	);
-	FAudio_assert(!FAILED(hr) && "Failed to create audio client!");
 	IMMDevice_Release(device);
+	if (FAILED(hr)) goto failed;
 
 	if (flags & FAUDIO_1024_QUANTUM) duration = 213333;
 	else duration = 100000;
@@ -418,10 +409,11 @@ void FAudio_PlatformInit(
 		&args->format.Format,
 		&GUID_NULL
 	);
-	FAudio_assert(!FAILED(hr) && "Failed to initialize audio client!");
+	if (FAILED(hr)) goto failed;
 
-	hr = IAudioClient_SetEventHandle(data->client, audioEvent);
-	FAudio_assert(!FAILED(hr) && "Failed to set audio client event!");
+	hr = IAudioClient_SetEventHandle(data->client, data->audioEvent);
+	if (FAILED(hr)) goto failed;
+
 
 	mixFormat->Format.wFormatTag = args->format.Format.wFormatTag;
 	mixFormat->Format.nChannels = args->format.Format.nChannels;
@@ -446,19 +438,43 @@ void FAudio_PlatformInit(
 		mixFormat->Format.cbSize = sizeof(FAudioWaveFormatEx);
 	}
 
-	args->client = data->client;
-	args->events[0] = audioEvent;
-	args->events[1] = data->stopEvent;
+	args->platform = data;
+	args->events[0] = data->stopEvent;
+	args->events[1] = data->audioEvent;
 	args->audio = audio;
 	if (flags & FAUDIO_1024_QUANTUM) args->updateSize = (UINT)(args->format.Format.nSamplesPerSec / (1000.0 / (64.0 / 3.0)));
 	else args->updateSize = args->format.Format.nSamplesPerSec / 100;
 
-	data->audioThread = CreateThread(NULL, 0, &FAudio_AudioClientThread, args, 0, NULL);
-	FAudio_assert(!!data->audioThread && "Failed to create audio client thread!");
-
 	*updateSize = args->updateSize;
+	data->audioThread = CreateThread(NULL, 0, &FAudio_AudioClientThread, args, 0, NULL);
+	if (!data->audioThread) goto failed;
+	args = NULL;
+	startup[0] = data->startupEvent;
+	startup[1] = data->audioThread;
+	if (WaitForMultipleObjects(2, startup, FALSE, INFINITE) != WAIT_OBJECT_0 || FAILED(data->startupResult))
+		goto failed;
+	CloseHandle(data->startupEvent);
+
 	*platformDevice = data;
 	return;
+
+failed:
+	if (args) FAudio_free(args);
+	if (data)
+	{
+		if (data->audioThread)
+		{
+			SetEvent(data->stopEvent);
+			WaitForSingleObject(data->audioThread, INFINITE);
+			CloseHandle(data->audioThread);
+		}
+		if (data->startupEvent) CloseHandle(data->startupEvent);
+		if (data->client) IAudioClient_Release(data->client);
+		if (data->audioEvent) CloseHandle(data->audioEvent);
+		if (data->stopEvent) CloseHandle(data->stopEvent);
+		FAudio_free(data);
+	}
+	FAudio_PlatformRelease();
 }
 
 void FAudio_PlatformQuit(void* platformDevice)
@@ -467,13 +483,11 @@ void FAudio_PlatformQuit(void* platformDevice)
 
 	SetEvent(data->stopEvent);
 	WaitForSingleObject(data->audioThread, INFINITE);
-	if (data->client) IAudioClient_Release(data->client);
-	if (kernelbase)
-	{
-		my_SetThreadDescription = NULL;
-		FreeLibrary(kernelbase);
-		kernelbase = NULL;
-	}
+	IAudioClient_Release(data->client);
+	CloseHandle(data->audioThread);
+	CloseHandle(data->audioEvent);
+	CloseHandle(data->stopEvent);
+	FAudio_free(data);
 	FAudio_PlatformRelease();
 }
 

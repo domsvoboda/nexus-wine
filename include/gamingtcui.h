@@ -22,6 +22,7 @@
 
 #include <windows.h>
 #include <hstring.h>
+#include <inspectable.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -31,6 +32,14 @@ extern "C"
 typedef void (WINAPI *GameUICompletionRoutine)(HRESULT return_code, void *context);
 typedef void (WINAPI *PlayerPickerUICompletionRoutine)(HRESULT return_code, void *context,
         const HSTRING *selected_xuids, size_t count);
+
+HRESULT WINAPI CheckGamingPrivilegeSilently(UINT32 privilege, HSTRING scope, HSTRING policy, BOOL *granted);
+HRESULT WINAPI CheckGamingPrivilegeSilentlyForUser(IInspectable *user, UINT32 privilege, HSTRING scope, HSTRING policy, BOOL *granted);
+
+HRESULT WINAPI CheckGamingPrivilegeWithUI(UINT32 privilege, HSTRING scope, HSTRING policy,
+        HSTRING message, GameUICompletionRoutine completion, void *context);
+HRESULT WINAPI CheckGamingPrivilegeWithUIForUser(IInspectable *user, UINT32 privilege, HSTRING scope, HSTRING policy,
+        HSTRING message, GameUICompletionRoutine completion, void *context);
 
 HRESULT WINAPI ProcessPendingGameUI(BOOL wait_for_completion);
 HRESULT WINAPI ShowPlayerPickerUI(HSTRING prompt_display_text, const HSTRING *xuids, size_t xuid_count,

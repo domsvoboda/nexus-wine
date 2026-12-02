@@ -19,6 +19,10 @@
 
 #include "initguid.h"
 #include "private.h"
+#include "winuser.h"
+#include "appmodel.h"
+#include "shlwapi.h"
+#include "xmllite.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(locale);
 
@@ -331,7 +335,7 @@ static const struct IVectorView_HSTRINGVtbl hstring_vector_vtbl =
 
 static const struct IIterable_HSTRINGVtbl iterable_view_hstring_vtbl;
 
-static HRESULT hstring_vector_create(HSTRING *values, SIZE_T count, IVectorView_HSTRING **out)
+HRESULT hstring_vector_create(HSTRING *values, SIZE_T count, IVectorView_HSTRING **out)
 {
     struct hstring_vector *impl;
 
@@ -341,7 +345,7 @@ static HRESULT hstring_vector_create(HSTRING *values, SIZE_T count, IVectorView_
     impl->IVectorView_HSTRING_iface.lpVtbl = &hstring_vector_vtbl;
     impl->IIterable_HSTRING_iface.lpVtbl = &iterable_view_hstring_vtbl;
     impl->count = count;
-    memcpy(impl->values, values, count * sizeof(HSTRING));
+    if (count) memcpy(impl->values, values, count * sizeof(HSTRING));
 
     *out = &impl->IVectorView_HSTRING_iface;
     return S_OK;
@@ -406,6 +410,7 @@ struct language_factory
 {
     IActivationFactory IActivationFactory_iface;
     ILanguageFactory ILanguageFactory_iface;
+    ILanguageStatics ILanguageStatics_iface;
     LONG ref;
 };
 
@@ -532,8 +537,26 @@ static HRESULT STDMETHODCALLTYPE language_get_LanguageTag(
 static HRESULT STDMETHODCALLTYPE language_get_DisplayName(
         ILanguage *iface, HSTRING *value)
 {
-    FIXME("iface %p, value %p stub!\n", iface, value);
-    return E_NOTIMPL;
+    struct language *language = impl_from_ILanguage(iface);
+    HSTRING_BUFFER string_buffer;
+    WCHAR *buffer;
+    HRESULT hr;
+    int size;
+
+    TRACE("iface %p, value %p.\n", iface, value);
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!(size = GetLocaleInfoEx(language->name, LOCALE_SLOCALIZEDLANGUAGENAME, NULL, 0)))
+        return HRESULT_FROM_WIN32(GetLastError());
+    if (FAILED(hr = WindowsPreallocateStringBuffer(size - 1, &buffer, &string_buffer)))
+        return hr;
+    if (!GetLocaleInfoEx(language->name, LOCALE_SLOCALIZEDLANGUAGENAME, buffer, size))
+        hr = HRESULT_FROM_WIN32(GetLastError());
+    else
+        hr = WindowsPromoteStringBuffer(string_buffer, value);
+    if (FAILED(hr)) WindowsDeleteStringBuffer(string_buffer);
+    return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE language_get_NativeName(
@@ -836,6 +859,12 @@ static HRESULT STDMETHODCALLTYPE windows_globalization_language_factory_QueryInt
         *out = &factory->ILanguageFactory_iface;
         return S_OK;
     }
+    if (IsEqualGUID(iid, &IID_ILanguageStatics))
+    {
+        IUnknown_AddRef(iface);
+        *out = &factory->ILanguageStatics_iface;
+        return S_OK;
+    }
 
     FIXME("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
     *out = NULL;
@@ -947,10 +976,35 @@ static const struct ILanguageFactoryVtbl language_factory_vtbl =
     language_factory_CreateLanguage,
 };
 
+DEFINE_IINSPECTABLE_(language_statics, ILanguageStatics, struct language_factory, from_language_statics,
+        ILanguageStatics_iface, &impl->IActivationFactory_iface)
+static HRESULT WINAPI language_statics_IsWellFormed(ILanguageStatics *iface, HSTRING tag, BOOLEAN *result)
+{
+    const WCHAR *name;
+    if (!result) return E_POINTER;
+    name = WindowsGetStringRawBuffer(tag, NULL);
+    *result = name && *name && IsValidLocaleName(name);
+    return S_OK;
+}
+static HRESULT WINAPI language_statics_get_CurrentInputMethodLanguageTag(ILanguageStatics *iface, HSTRING *out)
+{
+    WCHAR name[LOCALE_NAME_MAX_LENGTH];
+    LANGID language = LOWORD((ULONG_PTR)GetKeyboardLayout(0));
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!LCIDToLocaleName(MAKELCID(language, SORT_DEFAULT), name, ARRAY_SIZE(name), 0) &&
+        !GetUserDefaultLocaleName(name, ARRAY_SIZE(name))) return HRESULT_FROM_WIN32(GetLastError());
+    return WindowsCreateString(name, wcslen(name), out);
+}
+static const ILanguageStaticsVtbl language_statics_vtbl = {language_statics_QueryInterface, language_statics_AddRef,
+    language_statics_Release, language_statics_GetIids, language_statics_GetRuntimeClassName,
+    language_statics_GetTrustLevel, language_statics_IsWellFormed, language_statics_get_CurrentInputMethodLanguageTag};
+
 static struct language_factory language_factory =
 {
     {&activation_factory_language_vtbl},
     {&language_factory_vtbl},
+    {&language_statics_vtbl},
     0
 };
 
@@ -1077,8 +1131,85 @@ static HRESULT STDMETHODCALLTYPE application_languages_statics_get_Languages(
 static HRESULT STDMETHODCALLTYPE application_languages_statics_get_ManifestLanguages(
         IApplicationLanguagesStatics *iface, IVectorView_HSTRING **value)
 {
-    FIXME("iface %p, value %p stub!\n", iface, value);
-    return E_NOTIMPL;
+    static const WCHAR manifest_name[] = L"\\AppxManifest.xml";
+    IXmlReader *reader = NULL;
+    IStream *stream = NULL;
+    HSTRING *languages = NULL, *new_languages;
+    WCHAR *path;
+    const WCHAR *name, *language;
+    UINT32 path_length = 0;
+    UINT depth, length, count = 0, capacity = 0, i;
+    XmlNodeType type;
+    BOOL resources = FALSE;
+    LONG status;
+    HRESULT hr;
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    status = GetCurrentPackagePath(&path_length, NULL);
+    if (status == APPMODEL_ERROR_NO_PACKAGE) return hstring_vector_create(NULL, 0, value);
+    if (status != ERROR_INSUFFICIENT_BUFFER) return HRESULT_FROM_WIN32(status);
+    if (!(path = malloc(((SIZE_T)path_length + ARRAY_SIZE(manifest_name)) * sizeof(*path)))) return E_OUTOFMEMORY;
+    if (!(status = GetCurrentPackagePath(&path_length, path)))
+    {
+        wcscat(path, manifest_name);
+        hr = SHCreateStreamOnFileEx(path, STGM_READ | STGM_SHARE_DENY_NONE, 0, FALSE, NULL, &stream);
+    }
+    else hr = HRESULT_FROM_WIN32(status);
+    free(path);
+    if (FAILED(hr)) return hr;
+
+    if (FAILED(hr = CreateXmlReader(&IID_IXmlReader, (void **)&reader, NULL))
+        || FAILED(hr = IXmlReader_SetProperty(reader, XmlReaderProperty_DtdProcessing, DtdProcessing_Prohibit))
+        || FAILED(hr = IXmlReader_SetInput(reader, (IUnknown *)stream)))
+        goto done;
+
+    while ((hr = IXmlReader_Read(reader, &type)) == S_OK)
+    {
+        if (type != XmlNodeType_Element) continue;
+        if (FAILED(hr = IXmlReader_GetDepth(reader, &depth))
+            || FAILED(hr = IXmlReader_GetLocalName(reader, &name, NULL)))
+            break;
+        if (depth == 1) resources = !wcscmp(name, L"Resources");
+        if (!resources || depth != 2 || wcscmp(name, L"Resource")) continue;
+        hr = IXmlReader_MoveToAttributeByName(reader, L"Language", NULL);
+        if (FAILED(hr)) break;
+        if (hr == S_FALSE) continue;
+        if (FAILED(hr = IXmlReader_GetValue(reader, &language, &length))) break;
+        if (length)
+        {
+            for (i = 0; i < count; i++)
+                if (!_wcsicmp(language, WindowsGetStringRawBuffer(languages[i], NULL))) break;
+
+            if (i == count)
+            {
+                if (count == capacity)
+                {
+                    if (capacity > UINT_MAX / 2) { hr = E_OUTOFMEMORY; break; }
+                    capacity = capacity ? capacity * 2 : 8;
+                    if (!(new_languages = realloc(languages, (SIZE_T)capacity * sizeof(*languages))))
+                    {
+                        hr = E_OUTOFMEMORY;
+                        break;
+                    }
+                    languages = new_languages;
+                }
+                if (FAILED(hr = WindowsCreateString(language, length, &languages[count]))) break;
+                count++;
+            }
+        }
+        if (FAILED(hr = IXmlReader_MoveToElement(reader))) break;
+    }
+
+    if (SUCCEEDED(hr)) hr = hstring_vector_create(languages, count, value);
+    if (SUCCEEDED(hr)) TRACE("Read %u package manifest languages.\n", count);
+
+done:
+    if (FAILED(hr)) for (i = 0; i < count; i++) WindowsDeleteString(languages[i]);
+    free(languages);
+    if (reader) IXmlReader_Release(reader);
+    IStream_Release(stream);
+    return hr;
 }
 
 static const struct IApplicationLanguagesStaticsVtbl application_languages_statics_vtbl =
@@ -1124,6 +1255,26 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
         *factory = &userprofile_preferences.IActivationFactory_iface;
         IUnknown_AddRef(*factory);
     }
+    else if (!wcscmp(name, L"Windows.Globalization.DateTimeFormatting.DateTimeFormatter"))
+    {
+        *factory = datetime_formatter_factory;
+        IActivationFactory_AddRef(*factory);
+    }
+    else if (!wcscmp(name, L"Windows.Globalization.Calendar"))
+    {
+        *factory = calendar_factory;
+        IActivationFactory_AddRef(*factory);
+    }
+    else if (!wcscmp(name, L"Windows.Globalization.CalendarIdentifiers"))
+    {
+        *factory = calendar_identifiers_factory;
+        IUnknown_AddRef(*factory);
+    }
+    else if (!wcscmp(name, L"Windows.Globalization.NumberFormatting.DecimalFormatter"))
+    {
+        *factory = decimal_formatter_factory;
+        IUnknown_AddRef(*factory);
+    }
     else if (!wcscmp(name, RuntimeClass_Windows_Globalization_Language))
     {
         *factory = &language_factory.IActivationFactory_iface;
@@ -1137,6 +1288,11 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
     else if (!wcscmp(name, RuntimeClass_Windows_Globalization_ApplicationLanguages))
     {
         *factory = &application_languages.IActivationFactory_iface;
+        IUnknown_AddRef(*factory);
+    }
+    else if (!wcscmp(name, L"Windows.Globalization.Fonts.LanguageFontGroup"))
+    {
+        *factory = language_font_group_factory;
         IUnknown_AddRef(*factory);
     }
 

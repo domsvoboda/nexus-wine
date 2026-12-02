@@ -1,0 +1,26 @@
+/* WinRT display power requests.
+ * SPDX-License-Identifier: LGPL-2.1-or-later */
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "windows.foundation.idl";
+
+namespace Windows.System.Display {
+    interface IDisplayRequest;
+    runtimeclass DisplayRequest;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0),
+     exclusiveto(Windows.System.Display.DisplayRequest),
+     uuid(e5732044-f49f-4b60-8dd4-5e7e3a632ac0)]
+    interface IDisplayRequest : IInspectable
+    {
+        HRESULT RequestActive();
+        HRESULT RequestRelease();
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), activatable(Windows.Foundation.UniversalApiContract, 1.0),
+     marshaling_behavior(none), threading(apartment)]
+    runtimeclass DisplayRequest { [default] interface Windows.System.Display.IDisplayRequest; }
+}

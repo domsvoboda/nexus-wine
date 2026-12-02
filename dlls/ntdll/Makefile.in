@@ -46,6 +46,7 @@ SOURCES = \
 	thread.c \
 	threadpool.c \
 	time.c \
+	unity_uwp.c \
 	unix/cdrom.c \
 	unix/debug.c \
 	unix/env.c \

@@ -1,10 +1,12 @@
 TESTDLL = windows.applicationmodel.dll
-IMPORTS = combase advapi32 shlwapi
+IMPORTS = combase advapi32 shlwapi d2d1 d3d11 dxgi dxguid uuid user32
 
 application_EXTRADLLFLAGS = -mconsole
 
 SOURCES = \
 	application.c \
 	application.spec \
+	core.c \
 	model.c \
+	user.c \
 	resource.rc

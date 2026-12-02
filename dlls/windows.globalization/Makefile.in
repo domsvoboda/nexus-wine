@@ -1,7 +1,15 @@
 MODULE = windows.globalization.dll
-IMPORTS = combase uuid
+IMPORTS = combase kernelbase uuid gdi32 user32 shlwapi xmllite
 
 SOURCES = \
 	classes.idl \
+	decimal_formatter.c \
+	datetime_formatter.c \
+	calendar_identifiers.c \
+	calendar.c \
+	numberformat_private.idl \
+	font_registrations.rc \
+	fonts.c \
+	fonts_private.idl \
 	geographic_region.c \
 	main.c

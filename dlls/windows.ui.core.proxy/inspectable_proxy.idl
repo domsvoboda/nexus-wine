@@ -1,0 +1,4 @@
+/* Proxy for the WinRT IInspectable base interface. */
+#pragma makedep ident
+#pragma makedep proxy
+#include "inspectable.idl"

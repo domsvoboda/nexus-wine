@@ -18,6 +18,7 @@
  */
 
 #include "private.h"
+#include "weakref.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(ui);
@@ -25,8 +26,58 @@ WINE_DEFAULT_DEBUG_CHANNEL(ui);
 struct accessibilitysettings
 {
     IAccessibilitySettings IAccessibilitySettings_iface;
-    LONG ref;
+    struct weak_reference_source weak_reference_source;
+    HWND window;
+    CRITICAL_SECTION lock;
+    struct accessibility_handler *handlers;
+    INT64 next_token;
+    BOOL high_contrast;
 };
+
+struct accessibility_handler
+{
+    struct accessibility_handler *next;
+    ITypedEventHandler_AccessibilitySettings_IInspectable *handler;
+    INT64 token;
+};
+
+static LRESULT CALLBACK accessibility_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
+{
+    struct accessibilitysettings *settings = (void *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
+    if (msg == WM_NCCREATE)
+    {
+        CREATESTRUCTW *create = (void *)lparam;
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, (LONG_PTR)create->lpCreateParams);
+    }
+    if (settings && msg == WM_SETTINGCHANGE)
+    {
+        HIGHCONTRASTW contrast = {.cbSize = sizeof(contrast)};
+        struct accessibility_handler *entry;
+        ITypedEventHandler_AccessibilitySettings_IInspectable **handlers;
+        unsigned int count = 0, i = 0;
+        BOOL value;
+        if (!SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0)) return 0;
+        value = !!(contrast.dwFlags & HCF_HIGHCONTRASTON);
+        EnterCriticalSection(&settings->lock);
+        if (value == settings->high_contrast) { LeaveCriticalSection(&settings->lock); return 0; }
+        settings->high_contrast = value;
+        for (entry = settings->handlers; entry; entry = entry->next) ++count;
+        handlers = calloc(count, sizeof(*handlers));
+        if (handlers) for (entry = settings->handlers; entry; entry = entry->next)
+        { handlers[i] = entry->handler; ITypedEventHandler_AccessibilitySettings_IInspectable_AddRef(handlers[i++]); }
+        LeaveCriticalSection(&settings->lock);
+        IAccessibilitySettings_AddRef(&settings->IAccessibilitySettings_iface);
+        for (i = 0; handlers && i < count; ++i)
+        {
+            ITypedEventHandler_AccessibilitySettings_IInspectable_Invoke(handlers[i], &settings->IAccessibilitySettings_iface, NULL);
+            ITypedEventHandler_AccessibilitySettings_IInspectable_Release(handlers[i]);
+        }
+        free(handlers);
+        IAccessibilitySettings_Release(&settings->IAccessibilitySettings_iface);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wparam, lparam);
+}
 
 static inline struct accessibilitysettings *impl_from_IAccessibilitySettings(IAccessibilitySettings *iface)
 {
@@ -40,6 +91,12 @@ static HRESULT WINAPI accessibilitysettings_QueryInterface(IAccessibilitySetting
 
     TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
 
+    if (IsEqualGUID(iid, &IID_IWeakReferenceSource))
+    {
+        *out = &impl->weak_reference_source.IWeakReferenceSource_iface;
+        IWeakReferenceSource_AddRef(*out);
+        return S_OK;
+    }
     if (IsEqualGUID(iid, &IID_IUnknown)
         || IsEqualGUID(iid, &IID_IInspectable)
         || IsEqualGUID(iid, &IID_IAgileObject)
@@ -58,7 +115,7 @@ static HRESULT WINAPI accessibilitysettings_QueryInterface(IAccessibilitySetting
 static ULONG WINAPI accessibilitysettings_AddRef(IAccessibilitySettings *iface)
 {
     struct accessibilitysettings *impl = impl_from_IAccessibilitySettings(iface);
-    ULONG ref = InterlockedIncrement(&impl->ref);
+    ULONG ref = weak_reference_strong_add_ref(&impl->weak_reference_source);
     TRACE("iface %p, ref %lu.\n", iface, ref);
     return ref;
 }
@@ -66,12 +123,19 @@ static ULONG WINAPI accessibilitysettings_AddRef(IAccessibilitySettings *iface)
 static ULONG WINAPI accessibilitysettings_Release(IAccessibilitySettings *iface)
 {
     struct accessibilitysettings *impl = impl_from_IAccessibilitySettings(iface);
-    ULONG ref = InterlockedDecrement(&impl->ref);
+    ULONG ref = weak_reference_strong_release(&impl->weak_reference_source);
 
     TRACE("iface %p, ref %lu.\n", iface, ref);
 
     if (!ref)
+    {
+        struct accessibility_handler *entry, *next;
+        if (impl->window) DestroyWindow(impl->window);
+        for (entry = impl->handlers; entry; entry = next)
+        { next = entry->next; ITypedEventHandler_AccessibilitySettings_IInspectable_Release(entry->handler); free(entry); }
+        DeleteCriticalSection(&impl->lock);
         free(impl);
+    }
     return ref;
 }
 
@@ -121,15 +185,40 @@ static HRESULT WINAPI accessibilitysettings_add_HighContrastChanged(IAccessibili
                                                                     ITypedEventHandler_AccessibilitySettings_IInspectable *handler,
                                                                     EventRegistrationToken *cookie)
 {
-    FIXME("iface %p, handler %p, cookie %p stub!\n", iface, handler, cookie);
-    return E_NOTIMPL;
+    struct accessibilitysettings *impl = impl_from_IAccessibilitySettings(iface);
+    struct accessibility_handler *entry;
+    WNDCLASSW cls = {0};
+    HIGHCONTRASTW contrast = {.cbSize = sizeof(contrast)};
+    static const WCHAR name[] = L"Wine.Uwp.AccessibilitySettings";
+    if (!handler || !cookie) return E_POINTER;
+    if (!(entry = calloc(1, sizeof(*entry)))) return E_OUTOFMEMORY;
+    EnterCriticalSection(&impl->lock);
+    if (!impl->window)
+    {
+        cls.lpfnWndProc = accessibility_proc; cls.hInstance = GetModuleHandleW(NULL); cls.lpszClassName = name;
+        RegisterClassW(&cls);
+        impl->window = CreateWindowExW(0, name, L"", WS_POPUP, 0, 0, 0, 0, NULL, NULL, cls.hInstance, impl);
+        if (!impl->window) { HRESULT hr = HRESULT_FROM_WIN32(GetLastError()); LeaveCriticalSection(&impl->lock); free(entry); return hr; }
+        if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0)) impl->high_contrast = !!(contrast.dwFlags & HCF_HIGHCONTRASTON);
+    }
+    entry->handler = handler; ITypedEventHandler_AccessibilitySettings_IInspectable_AddRef(handler);
+    entry->token = ++impl->next_token; cookie->value = entry->token;
+    entry->next = impl->handlers; impl->handlers = entry;
+    LeaveCriticalSection(&impl->lock);
+    return S_OK;
 }
 
 static HRESULT WINAPI accessibilitysettings_remove_HighContrastChanged(IAccessibilitySettings *iface,
                                                                        EventRegistrationToken cookie)
 {
-    FIXME("iface %p, cookie %I64x stub!\n", iface, cookie.value);
-    return E_NOTIMPL;
+    struct accessibilitysettings *impl = impl_from_IAccessibilitySettings(iface);
+    struct accessibility_handler **link, *entry;
+    EnterCriticalSection(&impl->lock);
+    for (link = &impl->handlers; (entry = *link); link = &entry->next)
+        if (entry->token == cookie.value) { *link = entry->next; break; }
+    LeaveCriticalSection(&impl->lock);
+    if (entry) { ITypedEventHandler_AccessibilitySettings_IInspectable_Release(entry->handler); free(entry); }
+    return S_OK;
 }
 
 static const struct IAccessibilitySettingsVtbl accessibilitysettings_vtbl =
@@ -216,6 +305,7 @@ static HRESULT WINAPI factory_GetTrustLevel(IActivationFactory *iface, TrustLeve
 static HRESULT WINAPI factory_ActivateInstance(IActivationFactory *iface, IInspectable **instance)
 {
     struct accessibilitysettings *impl;
+    HRESULT hr;
 
     TRACE("iface %p, instance %p.\n", iface, instance);
 
@@ -226,7 +316,9 @@ static HRESULT WINAPI factory_ActivateInstance(IActivationFactory *iface, IInspe
     }
 
     impl->IAccessibilitySettings_iface.lpVtbl = &accessibilitysettings_vtbl;
-    impl->ref = 1;
+    if (FAILED(hr = weak_reference_source_init(&impl->weak_reference_source, (IUnknown *)&impl->IAccessibilitySettings_iface)))
+    { free(impl); *instance = NULL; return hr; }
+    InitializeCriticalSection(&impl->lock);
 
     *instance = (IInspectable *)&impl->IAccessibilitySettings_iface;
     return S_OK;

@@ -285,6 +285,11 @@ void end_cplusplus_guard(FILE *fp)
   fprintf(fp, "#endif\n\n");
 }
 
+static void write_proxy_filename( FILE *file, const char *name )
+{
+  for (; *name; ++name) fputc( isalnum((unsigned char)*name) || *name == '_' ? *name : '_', file );
+}
+
 static void write_dlldata_list( struct strarray filenames, int define_proxy_delegation)
 {
   FILE *dlldata;
@@ -301,11 +306,21 @@ static void write_dlldata_list( struct strarray filenames, int define_proxy_dele
   fprintf(dlldata, "#include <rpcproxy.h>\n\n");
   start_cplusplus_guard(dlldata);
 
-  STRARRAY_FOR_EACH( file, &filenames ) fprintf(dlldata, "EXTERN_PROXY_FILE(%s)\n", file);
+  STRARRAY_FOR_EACH( file, &filenames )
+  {
+    fprintf(dlldata, "EXTERN_PROXY_FILE(");
+    write_proxy_filename( dlldata, file );
+    fprintf(dlldata, ")\n");
+  }
 
   fprintf(dlldata, "\nPROXYFILE_LIST_START\n");
   fprintf(dlldata, "/* Start of list */\n");
-  STRARRAY_FOR_EACH( file, &filenames ) fprintf(dlldata, "  REFERENCE_PROXY_FILE(%s),\n", file);
+  STRARRAY_FOR_EACH( file, &filenames )
+  {
+    fprintf(dlldata, "  REFERENCE_PROXY_FILE(");
+    write_proxy_filename( dlldata, file );
+    fprintf(dlldata, "),\n");
+  }
   fprintf(dlldata, "/* End of list */\n");
   fprintf(dlldata, "PROXYFILE_LIST_END\n\n");
 
@@ -401,7 +416,7 @@ static void write_id_data_stmts(const statement_list_t *stmts)
           continue;
         uuid = get_attrp(type->attrs, ATTR_UUID);
         write_id_guid(idfile, "IID", is_attr(type->attrs, ATTR_DISPINTERFACE) ? "DIID" : "IID",
-                   type->name, uuid);
+                   type_get_name( type, NAME_C, false ), uuid);
         if (type_iface_get_async_iface(type))
         {
           uuid = get_attrp(type_iface_get_async_iface(type)->attrs, ATTR_UUID);

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
+  <Identity Name="NexusWine.WebAuthFixture" Publisher="CN=NexusWine" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties><DisplayName>Web authentication fixture</DisplayName><PublisherDisplayName>NexusWine</PublisherDisplayName><Logo>logo.png</Logo></Properties>
+  <Applications>
+    <Application Id="App" Executable="context.exe" EntryPoint="NexusWine.App" />
+    <Application Id="Manager" Executable="manager.exe" EntryPoint="NexusWine.Manager" />
+  </Applications>
+</Package>
