@@ -1,6 +1,5 @@
 /* Current-session Windows.System.User enumeration. */
 #define COBJMACROS
-#include "initguid.h"
 #include "roapi.h"
 #include "winstring.h"
 #define WIDL_using_Windows_Foundation

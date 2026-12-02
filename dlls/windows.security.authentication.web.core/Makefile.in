@@ -4,6 +4,7 @@ IMPORTS = combase ole32
 SOURCES = \
 	account.c \
 	account_lookup.c \
+	binding.c \
 	classes.idl \
 	context.c \
 	empty_responses.c \
