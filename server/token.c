@@ -43,6 +43,7 @@
 #include "process.h"
 #include "request.h"
 #include "security.h"
+#include "file.h"
 
 #define MAX_SUBAUTH_COUNT 1
 
@@ -80,7 +81,7 @@ const struct sid local_system_sid = { SID_REVISION, 1, SECURITY_NT_AUTHORITY, { 
       struct sid local_user_sid = { SID_REVISION, 5, SECURITY_NT_AUTHORITY, { SECURITY_NT_NON_UNIQUE, 0, 0, 0, 1000 } };
 const struct sid builtin_admins_sid = { SID_REVISION, 2, SECURITY_NT_AUTHORITY, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_ADMINS } };
 const struct sid builtin_users_sid = { SID_REVISION, 2, SECURITY_NT_AUTHORITY, { SECURITY_BUILTIN_DOMAIN_RID, DOMAIN_ALIAS_RID_USERS } };
-const struct sid domain_users_sid = { SID_REVISION, 5, SECURITY_NT_AUTHORITY, { SECURITY_NT_NON_UNIQUE, 0, 0, 0, DOMAIN_GROUP_RID_USERS } };
+      struct sid domain_users_sid = { SID_REVISION, 5, SECURITY_NT_AUTHORITY, { SECURITY_NT_NON_UNIQUE, 0, 0, 0, DOMAIN_GROUP_RID_USERS } };
 
 static const struct sid local_sid = { SID_REVISION, 1, SECURITY_LOCAL_SID_AUTHORITY, { SECURITY_LOCAL_RID } };
 static const struct sid interactive_sid = { SID_REVISION, 1, SECURITY_NT_AUTHORITY, { SECURITY_INTERACTIVE_RID } };
@@ -240,6 +241,11 @@ void init_user_sid(void)
     local_user_sid.sub_auth[1] = id >> 32;
     local_user_sid.sub_auth[2] = id & 0xffffffff;
     local_user_sid.sub_auth[3] = getuid();
+
+    /* The primary group must belong to the same local domain as the user. */
+    domain_users_sid.sub_auth[1] = local_user_sid.sub_auth[1];
+    domain_users_sid.sub_auth[2] = local_user_sid.sub_auth[2];
+    domain_users_sid.sub_auth[3] = local_user_sid.sub_auth[3];
 }
 
 static int acl_is_valid( const struct acl *acl, data_size_t size )
@@ -953,6 +959,7 @@ static unsigned int token_access_check( struct token *token,
                                  struct luid_attr *privs,
                                  unsigned int *priv_count,
                                  const struct generic_map *mapping,
+                                 unsigned int owner_access,
                                  unsigned int *granted_access,
                                  unsigned int *status )
 {
@@ -1037,7 +1044,7 @@ static unsigned int token_access_check( struct token *token,
      * determined here. */
     if (token_sid_present( token, owner, FALSE ))
     {
-        current_access |= (STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE);
+        current_access |= owner_access;
         if (desired_access == current_access)
         {
             *granted_access = current_access;
@@ -1122,6 +1129,7 @@ int check_object_access(struct token *token, struct object *obj, unsigned int *a
 {
     struct generic_map mapping;
     unsigned int status;
+    unsigned int owner_access = STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE;
     int res;
 
     if (!token)
@@ -1139,8 +1147,11 @@ int check_object_access(struct token *token, struct object *obj, unsigned int *a
     mapping.write = obj->ops->map_access( obj, GENERIC_WRITE );
     mapping.exec = obj->ops->map_access( obj, GENERIC_EXECUTE );
 
+    /* File ownership permits security maintenance, but does not imply DELETE or WRITE_OWNER.
+     * Keep SYNCHRONIZE for the synchronous handles used by security information helpers. */
+    if (obj->ops->type == &file_type) owner_access = READ_CONTROL | WRITE_DAC | SYNCHRONIZE;
     res = token_access_check( token, obj->sd, *access, NULL, NULL,
-                              &mapping, access, &status ) == STATUS_SUCCESS &&
+                              &mapping, owner_access, access, &status ) == STATUS_SUCCESS &&
           status == STATUS_SUCCESS;
 
     if (!res) set_error( STATUS_ACCESS_DENIED );
@@ -1472,6 +1483,7 @@ DECL_HANDLER(access_check)
         }
 
         status = token_access_check( token, sd, req->desired_access, &priv, &priv_count, &req->mapping,
+                                     STANDARD_RIGHTS_REQUIRED | SYNCHRONIZE,
                                      &reply->access_granted, &reply->access_status );
 
         reply->privileges_len = priv_count*sizeof(struct luid_attr);

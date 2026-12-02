@@ -1,4 +1,6 @@
 MODULE = gamingtcui.dll
+IMPORTS = combase
 
 SOURCES = \
-	gamingtcui_main.c
+	gamingtcui_main.c \
+	privilege.c

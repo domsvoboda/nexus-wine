@@ -1,9 +1,10 @@
 MODULE  = windows.storage.applicationdata.dll
-IMPORTS = combase shell32
+IMPORTS = combase shell32 advapi32
 
 SOURCES = \
 	applicationdata.c \
 	cachefolder.c \
 	classes.idl \
 	main.c \
-	storagefile.c
+	settings.c \
+	version.c

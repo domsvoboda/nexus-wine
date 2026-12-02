@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
+  <Identity Name="NexusWine.StorageProbe" Publisher="CN=NexusWine" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties><DisplayName>Storage probe</DisplayName><PublisherDisplayName>NexusWine</PublisherDisplayName><Logo>logo.png</Logo></Properties>
+  <Applications><Application Id="App" Executable="storage.exe" EntryPoint="NexusWine.App" /></Applications>
+</Package>

@@ -3866,6 +3866,10 @@ static DWORD query_data_available( struct request *request, DWORD *available, BO
 
 done:
     if (request->cancelled) ret = ERROR_WINHTTP_OPERATION_CANCELLED;
+    /* An EOF observed without a ReadData call also completes the response.
+     * This includes empty responses whose connection would otherwise be lost
+     * when a QueryDataAvailable-based reader closes the request. */
+    if (!ret && end_of_data_stream( request )) finished_reading( request );
     TRACE( "%lu bytes available\n", count );
     if (async)
     {

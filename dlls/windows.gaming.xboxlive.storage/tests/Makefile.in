@@ -1,0 +1,3 @@
+TESTDLL = windows.gaming.xboxlive.storage.dll
+IMPORTS = combase
+SOURCES = provider.c runtime.c

@@ -796,6 +796,8 @@ static ULONG WINAPI client_Release(IAudioClient3 *iface)
         if (This->stream)
             stream_release(This->stream, This->timer_thread);
 
+        if (This->buffer_event) CloseHandle(This->buffer_event);
+
         free(This->device_name);
         free(This);
     }
@@ -1040,6 +1042,7 @@ static HRESULT WINAPI client_SetEventHandle(IAudioClient3 *iface, HANDLE event)
 {
     struct audio_client *This = impl_from_IAudioClient3(iface);
     struct set_event_handle_params params;
+    HRESULT handle_hr = S_OK;
 
     TRACE("(%p)->(%p)\n", This, event);
 
@@ -1050,9 +1053,23 @@ static HRESULT WINAPI client_SetEventHandle(IAudioClient3 *iface, HANDLE event)
         return AUDCLNT_E_NOT_INITIALIZED;
 
     params.stream = This->stream;
-    params.event  = event;
+    /* The driver may signal the event until the stream is released. */
+    if (!DuplicateHandle(GetCurrentProcess(), event, GetCurrentProcess(), &params.event,
+            0, FALSE, DUPLICATE_SAME_ACCESS))
+    {
+        DWORD error = GetLastError();
+        handle_hr = error == ERROR_INVALID_HANDLE ? E_INVALIDARG : HRESULT_FROM_WIN32(error);
+        /* Preserve driver validation without registering an unusable handle. */
+        params.event = NULL;
+    }
 
     wine_unix_call(set_event_handle, &params);
+    if (SUCCEEDED(params.result))
+    {
+        if (FAILED(handle_hr)) return handle_hr;
+        This->buffer_event = params.event;
+    }
+    else if (params.event) CloseHandle(params.event);
 
     return params.result;
 }

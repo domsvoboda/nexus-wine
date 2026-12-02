@@ -1,0 +1,33 @@
+/* FileIO interfaces needed by the storage runtime. */
+#pragma makedep header
+#pragma winrt ns_prefix
+import "windows.storage.idl";
+
+namespace Windows.Storage
+{
+    interface IFileIOStatics;
+    runtimeclass FileIO;
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.Storage.FileIO),
+     uuid(887411eb-7f54-4732-a5f0-5e43e3b8c2f5)]
+    interface IFileIOStatics : IInspectable
+    {
+        HRESULT ReadTextAsync([in] Windows.Storage.IStorageFile *file, [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation);
+        HRESULT ReadTextWithEncodingAsync([in] Windows.Storage.IStorageFile *file, [in] Windows.Storage.Streams.UnicodeEncoding encoding, [out, retval] Windows.Foundation.IAsyncOperation<HSTRING> **operation);
+        HRESULT WriteTextAsync([in] Windows.Storage.IStorageFile *file, [in] HSTRING contents, [out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT WriteTextWithEncodingAsync([in] Windows.Storage.IStorageFile *file, [in] HSTRING contents, [in] Windows.Storage.Streams.UnicodeEncoding encoding, [out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT AppendTextAsync([in] Windows.Storage.IStorageFile *file, [in] HSTRING contents, [out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT AppendTextWithEncodingAsync([in] Windows.Storage.IStorageFile *file, [in] HSTRING contents, [in] Windows.Storage.Streams.UnicodeEncoding encoding, [out, retval] Windows.Foundation.IAsyncAction **operation);
+        /* These two slots are not implemented; the opaque output avoids an unsupported nested generic in WIDL. */
+        HRESULT ReadLinesAsync([in] Windows.Storage.IStorageFile *file, [out, retval] IInspectable **operation);
+        HRESULT ReadLinesWithEncodingAsync([in] Windows.Storage.IStorageFile *file, [in] Windows.Storage.Streams.UnicodeEncoding encoding, [out, retval] IInspectable **operation);
+        HRESULT WriteLinesAsync([in] Windows.Storage.IStorageFile *file, [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines, [out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT WriteLinesWithEncodingAsync([in] Windows.Storage.IStorageFile *file, [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines, [in] Windows.Storage.Streams.UnicodeEncoding encoding, [out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT AppendLinesAsync([in] Windows.Storage.IStorageFile *file, [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines, [out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT AppendLinesWithEncodingAsync([in] Windows.Storage.IStorageFile *file, [in] Windows.Foundation.Collections.IIterable<HSTRING> *lines, [in] Windows.Storage.Streams.UnicodeEncoding encoding, [out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT ReadBufferAsync([in] Windows.Storage.IStorageFile *file, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IBuffer *> **operation);
+        HRESULT WriteBufferAsync([in] Windows.Storage.IStorageFile *file, [in] Windows.Storage.Streams.IBuffer *buffer, [out, retval] Windows.Foundation.IAsyncAction **operation);
+        HRESULT WriteBytesAsync([in] Windows.Storage.IStorageFile *file, [in] UINT32 size, [in, size_is(size)] BYTE *buffer, [out, retval] Windows.Foundation.IAsyncAction **operation);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), static(Windows.Storage.IFileIOStatics, Windows.Foundation.UniversalApiContract, 1.0)]
+    runtimeclass FileIO { }
+}

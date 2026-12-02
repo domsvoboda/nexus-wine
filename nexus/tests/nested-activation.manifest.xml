@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">
+  <Identity Name="Nexus.Tests.NestedActivation" Publisher="CN=NexusWine" Version="1.0.0.0" ProcessorArchitecture="x64" />
+  <Properties><DisplayName>Nested package activation fixture</DisplayName><PublisherDisplayName>NexusWine</PublisherDisplayName><Logo>logo.png</Logo></Properties>
+  <Applications><Application Id="App" Executable="nested-activation.exe" EntryPoint="Nexus.Tests.App" /></Applications>
+  <Extensions><Extension Category="windows.activatableClass.inProcessServer"><InProcessServer>
+    <Path>nested/nexus-nested-factory.dll</Path>
+    <ActivatableClass ActivatableClassId="Nexus.Tests.NestedActivation" ThreadingModel="both" />
+  </InProcessServer></Extension></Extensions>
+</Package>

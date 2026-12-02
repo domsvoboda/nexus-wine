@@ -18,214 +18,26 @@
 #include "private.h"
 #include "appmodel.h"
 #include "shlobj.h"
-#include "wine/debug.h"
 
-WINE_DEFAULT_DEBUG_CHANNEL(data);
+static INIT_ONCE storage_folder_once = INIT_ONCE_STATIC_INIT;
+static HRESULT (WINAPI *storage_folder_from_path)( HSTRING path, IStorageFolder **out );
 
-struct cache_folder
+static BOOL CALLBACK load_storage_folder( INIT_ONCE *once, void *param, void **context )
 {
-    IStorageFolder IStorageFolder_iface;
-    IStorageItem IStorageItem_iface;
-    LONG ref;
-    WCHAR *path;
-};
+    HMODULE module = LoadLibraryExW( L"windows.storage.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32 );
 
-static inline struct cache_folder *impl_from_IStorageFolder( IStorageFolder *iface )
-{
-    return CONTAINING_RECORD( iface, struct cache_folder, IStorageFolder_iface );
-}
-
-static HRESULT WINAPI cache_folder_QueryInterface( IStorageFolder *iface, REFIID iid, void **out )
-{
-    struct cache_folder *impl = impl_from_IStorageFolder( iface );
-
-    if (!out) return E_POINTER;
-    *out = NULL;
-    if (IsEqualGUID( iid, &IID_IUnknown ) || IsEqualGUID( iid, &IID_IInspectable ) ||
-        IsEqualGUID( iid, &IID_IAgileObject ) || IsEqualGUID( iid, &IID_IStorageFolder ))
-        *out = &impl->IStorageFolder_iface;
-    else if (IsEqualGUID( iid, &IID_IStorageItem ))
-        *out = &impl->IStorageItem_iface;
-    else
+    if (!module) return FALSE;
+    if (!(storage_folder_from_path = (void *)GetProcAddress(module, "__wine_storage_folder_from_path")))
     {
-        FIXME( "%s not implemented.\n", debugstr_guid( iid ) );
-        return E_NOINTERFACE;
+        FreeLibrary( module );
+        return FALSE;
     }
-    IStorageFolder_AddRef( &impl->IStorageFolder_iface );
-    return S_OK;
+    return TRUE;
 }
-
-static ULONG WINAPI cache_folder_AddRef( IStorageFolder *iface )
-{
-    return InterlockedIncrement( &impl_from_IStorageFolder( iface )->ref );
-}
-
-static ULONG WINAPI cache_folder_Release( IStorageFolder *iface )
-{
-    struct cache_folder *impl = impl_from_IStorageFolder( iface );
-    ULONG ref = InterlockedDecrement( &impl->ref );
-    if (!ref)
-    {
-        free( impl->path );
-        free( impl );
-    }
-    return ref;
-}
-
-static HRESULT WINAPI cache_folder_GetIids( IStorageFolder *iface, ULONG *count, IID **iids )
-{
-    if (!count || !iids) return E_POINTER;
-    *count = 0;
-    *iids = CoTaskMemAlloc( 2 * sizeof(**iids) );
-    if (!*iids) return E_OUTOFMEMORY;
-    (*iids)[0] = IID_IStorageFolder;
-    (*iids)[1] = IID_IStorageItem;
-    *count = 2;
-    return S_OK;
-}
-
-static HRESULT WINAPI cache_folder_GetRuntimeClassName( IStorageFolder *iface, HSTRING *value )
-{
-    static const WCHAR name[] = L"Windows.Storage.StorageFolder";
-    if (!value) return E_POINTER;
-    return WindowsCreateString( name, ARRAY_SIZE(name) - 1, value );
-}
-
-static HRESULT WINAPI cache_folder_GetTrustLevel( IStorageFolder *iface, TrustLevel *value )
-{
-    if (!value) return E_POINTER;
-    *value = BaseTrust;
-    return S_OK;
-}
-
-/* Mutation and enumeration are not implemented by this folder view. Never
- * report success or create a completed operation for an unsupported method. */
-#define FOLDER_STUB( name, args ) \
-    static HRESULT WINAPI cache_folder_##name args \
-    { \
-        if (!operation) return E_POINTER; \
-        *operation = NULL; \
-        FIXME( #name " not implemented.\n" ); \
-        return E_NOTIMPL; \
-    }
-FOLDER_STUB( CreateFileAsyncOverloadDefaultOptions, (IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFile **operation) )
-FOLDER_STUB( CreateFileAsync, (IStorageFolder *iface, HSTRING name, CreationCollisionOption options, IAsyncOperation_StorageFile **operation) )
-FOLDER_STUB( CreateFolderAsyncOverloadDefaultOptions, (IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFolder **operation) )
-FOLDER_STUB( CreateFolderAsync, (IStorageFolder *iface, HSTRING name, CreationCollisionOption options, IAsyncOperation_StorageFolder **operation) )
-FOLDER_STUB( GetFileAsync, (IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFile **operation) )
-FOLDER_STUB( GetFolderAsync, (IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFolder **operation) )
-FOLDER_STUB( GetItemAsync, (IStorageFolder *iface, HSTRING name, IAsyncOperation_IStorageItem **operation) )
-FOLDER_STUB( GetFilesAsyncOverloadDefaultOptionsStartAndCount, (IStorageFolder *iface, IAsyncOperation_IVectorView_StorageFile **operation) )
-FOLDER_STUB( GetFoldersAsyncOverloadDefaultOptionsStartAndCount, (IStorageFolder *iface, IAsyncOperation_IVectorView_StorageFolder **operation) )
-FOLDER_STUB( GetItemsAsyncOverloadDefaultStartAndCount, (IStorageFolder *iface, IAsyncOperation_IVectorView_IStorageItem **operation) )
-#undef FOLDER_STUB
-
-static const struct IStorageFolderVtbl cache_folder_vtbl =
-{
-    cache_folder_QueryInterface,
-    cache_folder_AddRef,
-    cache_folder_Release,
-    cache_folder_GetIids,
-    cache_folder_GetRuntimeClassName,
-    cache_folder_GetTrustLevel,
-    cache_folder_CreateFileAsyncOverloadDefaultOptions,
-    cache_folder_CreateFileAsync,
-    cache_folder_CreateFolderAsyncOverloadDefaultOptions,
-    cache_folder_CreateFolderAsync,
-    cache_folder_GetFileAsync,
-    cache_folder_GetFolderAsync,
-    cache_folder_GetItemAsync,
-    cache_folder_GetFilesAsyncOverloadDefaultOptionsStartAndCount,
-    cache_folder_GetFoldersAsyncOverloadDefaultOptionsStartAndCount,
-    cache_folder_GetItemsAsyncOverloadDefaultStartAndCount,
-};
-
-DEFINE_IINSPECTABLE( cache_item, IStorageItem, struct cache_folder, IStorageFolder_iface )
-
-#define ITEM_STUB( name, args ) \
-    static HRESULT WINAPI cache_item_##name args \
-    { \
-        if (!operation) return E_POINTER; \
-        *operation = NULL; \
-        FIXME( #name " not implemented.\n" ); \
-        return E_NOTIMPL; \
-    }
-ITEM_STUB( RenameAsyncOverloadDefaultOptions, (IStorageItem *iface, HSTRING name, IAsyncAction **operation) )
-ITEM_STUB( RenameAsync, (IStorageItem *iface, HSTRING name, NameCollisionOption options, IAsyncAction **operation) )
-ITEM_STUB( DeleteAsyncOverloadDefaultOptions, (IStorageItem *iface, IAsyncAction **operation) )
-ITEM_STUB( DeleteAsync, (IStorageItem *iface, StorageDeleteOption options, IAsyncAction **operation) )
-ITEM_STUB( GetBasicPropertiesAsync, (IStorageItem *iface, __FIAsyncOperation_1_Windows__CStorage__CFileProperties__CBasicProperties **operation) )
-#undef ITEM_STUB
-
-static HRESULT WINAPI cache_item_get_Name( IStorageItem *iface, HSTRING *value )
-{
-    struct cache_folder *impl = impl_from_IStorageItem( iface );
-    const WCHAR *name = wcsrchr( impl->path, '\\' );
-    if (!value) return E_POINTER;
-    name = name ? name + 1 : impl->path;
-    return WindowsCreateString( name, wcslen(name), value );
-}
-
-static HRESULT WINAPI cache_item_get_Path( IStorageItem *iface, HSTRING *value )
-{
-    struct cache_folder *impl = impl_from_IStorageItem( iface );
-    if (!value) return E_POINTER;
-    return WindowsCreateString( impl->path, wcslen(impl->path), value );
-}
-
-static HRESULT WINAPI cache_item_get_Attributes( IStorageItem *iface, FileAttributes *value )
-{
-    DWORD attributes;
-    if (!value) return E_POINTER;
-    attributes = GetFileAttributesW( impl_from_IStorageItem( iface )->path );
-    if (attributes == INVALID_FILE_ATTRIBUTES) return HRESULT_FROM_WIN32( GetLastError() );
-    *value = attributes;
-    return S_OK;
-}
-
-static HRESULT WINAPI cache_item_get_DateCreated( IStorageItem *iface, DateTime *value )
-{
-    WIN32_FILE_ATTRIBUTE_DATA data;
-    ULARGE_INTEGER time;
-    if (!value) return E_POINTER;
-    if (!GetFileAttributesExW( impl_from_IStorageItem( iface )->path, GetFileExInfoStandard, &data ))
-        return HRESULT_FROM_WIN32( GetLastError() );
-    time.LowPart = data.ftCreationTime.dwLowDateTime;
-    time.HighPart = data.ftCreationTime.dwHighDateTime;
-    value->UniversalTime = time.QuadPart;
-    return S_OK;
-}
-
-static HRESULT WINAPI cache_item_IsOfType( IStorageItem *iface, StorageItemTypes type, boolean *value )
-{
-    if (!value) return E_POINTER;
-    *value = !!(type & StorageItemTypes_Folder);
-    return S_OK;
-}
-
-static const struct IStorageItemVtbl cache_item_vtbl =
-{
-    cache_item_QueryInterface,
-    cache_item_AddRef,
-    cache_item_Release,
-    cache_item_GetIids,
-    cache_item_GetRuntimeClassName,
-    cache_item_GetTrustLevel,
-    cache_item_RenameAsyncOverloadDefaultOptions,
-    cache_item_RenameAsync,
-    cache_item_DeleteAsyncOverloadDefaultOptions,
-    cache_item_DeleteAsync,
-    cache_item_GetBasicPropertiesAsync,
-    cache_item_get_Name,
-    cache_item_get_Path,
-    cache_item_get_Attributes,
-    cache_item_get_DateCreated,
-    cache_item_IsOfType,
-};
 
 HRESULT application_data_folder( const WCHAR *name, IStorageFolder **value )
 {
-    struct cache_folder *impl = NULL;
+    HSTRING full_path;
     WCHAR *base = NULL, *family = NULL, *path = NULL, *cursor;
     UINT32 family_size = 0;
     DWORD error, attributes;
@@ -279,18 +91,14 @@ HRESULT application_data_folder( const WCHAR *name, IStorageFolder **value )
         }
         if (!saved) break;
     }
-    if (!(impl = calloc( 1, sizeof(*impl) )))
+    if (!InitOnceExecuteOnce( &storage_folder_once, load_storage_folder, NULL, NULL ))
     {
-        hr = E_OUTOFMEMORY;
+        hr = HRESULT_FROM_WIN32( ERROR_MOD_NOT_FOUND );
         goto done;
     }
-    impl->IStorageFolder_iface.lpVtbl = &cache_folder_vtbl;
-    impl->IStorageItem_iface.lpVtbl = &cache_item_vtbl;
-    impl->ref = 1;
-    impl->path = path;
-    path = NULL;
-    *value = &impl->IStorageFolder_iface;
-    hr = S_OK;
+    if (FAILED(hr = WindowsCreateString(path, wcslen(path), &full_path))) goto done;
+    hr = storage_folder_from_path( full_path, value );
+    WindowsDeleteString( full_path );
 done:
     CoTaskMemFree( base );
     free( family );

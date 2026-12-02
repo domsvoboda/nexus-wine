@@ -1,0 +1,18 @@
+HKCR
+{
+    NoRemove Interface
+    {
+        '{AF86E2E0-B12D-4C6A-9C5A-D7AA65101E90}'
+        {
+            ProxyStubClsid32 = s '{B6479D1D-9070-4790-8EAC-C73F22DDDA9D}'
+        }
+        '{45D64A29-A63E-4CB6-B498-5781D298CB4F}'
+        {
+            ProxyStubClsid32 = s '{B6479D1D-9070-4790-8EAC-C73F22DDDA9D}'
+        }
+        '{79B9D5F2-879E-4B89-B798-79E47598030C}'
+        {
+            ProxyStubClsid32 = s '{B6479D1D-9070-4790-8EAC-C73F22DDDA9D}'
+        }
+    }
+}

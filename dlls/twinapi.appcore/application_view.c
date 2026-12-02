@@ -18,14 +18,21 @@
  */
 
 #include "private.h"
+#include <math.h>
+#include "wine/uwp_launch.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(twinapi);
+
+HRESULT application_view_for_current_thread(IApplicationView **out);
+HRESULT application_view_id_for_window(__x_ABI_CWindows_CUI_CCore_CICoreWindow *window, INT32 *out);
 
 struct factory
 {
     IActivationFactory IActivationFactory_iface;
     IApplicationViewStatics IApplicationViewStatics_iface;
     IApplicationViewStatics2 IApplicationViewStatics2_iface;
+    IApplicationViewStatics3 IApplicationViewStatics3_iface;
+    IApplicationViewInteropStatics IApplicationViewInteropStatics_iface;
     LONG ref;
 };
 
@@ -60,6 +67,18 @@ static HRESULT WINAPI activation_factory_QueryInterface(IActivationFactory *ifac
     {
         IApplicationViewStatics2_AddRef(&impl->IApplicationViewStatics2_iface);
         *out = &impl->IApplicationViewStatics2_iface;
+        return S_OK;
+    }
+    else if (IsEqualGUID(iid, &IID_IApplicationViewStatics3))
+    {
+        IApplicationViewStatics3_AddRef(&impl->IApplicationViewStatics3_iface);
+        *out = &impl->IApplicationViewStatics3_iface;
+        return S_OK;
+    }
+    else if (IsEqualGUID(iid, &IID_IApplicationViewInteropStatics))
+    {
+        IApplicationViewInteropStatics_AddRef(&impl->IApplicationViewInteropStatics_iface);
+        *out = &impl->IApplicationViewInteropStatics_iface;
         return S_OK;
     }
 
@@ -157,8 +176,7 @@ DEFINE_IINSPECTABLE(statics2, IApplicationViewStatics2, struct factory, IActivat
 
 static HRESULT WINAPI statics2_GetForCurrentView(IApplicationViewStatics2 *iface, IApplicationView **current)
 {
-    FIXME("iface %p, current %p stub!\n", iface, current);
-    return E_NOTIMPL;
+    return application_view_for_current_thread(current);
 }
 
 static HRESULT WINAPI statics2_get_TerminateAppOnFinalViewClose(IApplicationViewStatics2 *iface, boolean *value)
@@ -188,11 +206,76 @@ static const struct IApplicationViewStatics2Vtbl statics2_vtbl =
     statics2_put_TerminateAppOnFinalViewClose
 };
 
+DEFINE_IINSPECTABLE(statics3, IApplicationViewStatics3, struct factory, IActivationFactory_iface)
+static HRESULT WINAPI statics3_get_mode(IApplicationViewStatics3 *iface, ApplicationViewWindowingMode *value)
+{
+    HKEY key;
+    DWORD mode = ApplicationViewWindowingMode_Auto, size = sizeof(mode), type;
+    LONG error;
+    if (!value) return E_POINTER;
+    error = uwp_launch_open_key( KEY_READ, &key );
+    if (error) return HRESULT_FROM_WIN32(error);
+    error = RegQueryValueExW( key, L"Mode", NULL, &type, (BYTE *)&mode, &size );
+    RegCloseKey( key );
+    if (error != ERROR_SUCCESS && error != ERROR_FILE_NOT_FOUND) return HRESULT_FROM_WIN32(error);
+    if (!error && (type != REG_DWORD || size != sizeof(mode))) return E_UNEXPECTED;
+    *value = mode;
+    return S_OK;
+}
+static HRESULT WINAPI statics3_set_mode(IApplicationViewStatics3 *iface, ApplicationViewWindowingMode value)
+{
+    HKEY key;
+    DWORD mode = value;
+    LONG error;
+    if (value != ApplicationViewWindowingMode_Auto && value != ApplicationViewWindowingMode_PreferredLaunchViewSize &&
+        value != ApplicationViewWindowingMode_FullScreen)
+        return E_NOTIMPL;
+    if ((error = uwp_launch_open_key( KEY_WRITE, &key ))) return HRESULT_FROM_WIN32(error);
+    error = RegSetValueExW( key, L"Mode", 0, REG_DWORD, (BYTE *)&mode, sizeof(mode) );
+    RegCloseKey( key );
+    return HRESULT_FROM_WIN32(error);
+}
+static HRESULT WINAPI statics3_get_size(IApplicationViewStatics3 *iface, Size *value)
+{
+    HKEY key;
+    DWORD size = sizeof(*value), type;
+    LONG error;
+    if (!value) return E_POINTER;
+    if ((error = uwp_launch_open_key( KEY_READ, &key ))) return HRESULT_FROM_WIN32(error);
+    error = RegQueryValueExW( key, L"Size", NULL, &type, (BYTE *)value, &size );
+    RegCloseKey( key );
+    if (error == ERROR_FILE_NOT_FOUND) { value->Width = 800; value->Height = 600; return S_OK; }
+    if (error) return HRESULT_FROM_WIN32(error);
+    return type == REG_BINARY && size == sizeof(*value) ? S_OK : E_UNEXPECTED;
+}
+static HRESULT WINAPI statics3_set_size(IApplicationViewStatics3 *iface, Size value)
+{
+    HKEY key;
+    LONG error;
+    if (!isfinite(value.Width) || !isfinite(value.Height) || value.Width <= 0 || value.Height <= 0 ||
+        value.Width > 32767 || value.Height > 32767) return E_INVALIDARG;
+    if ((error = uwp_launch_open_key( KEY_WRITE, &key ))) return HRESULT_FROM_WIN32(error);
+    error = RegSetValueExW( key, L"Size", 0, REG_BINARY, (BYTE *)&value, sizeof(value) );
+    RegCloseKey( key );
+    return HRESULT_FROM_WIN32(error);
+}
+static const IApplicationViewStatics3Vtbl statics3_vtbl = {statics3_QueryInterface, statics3_AddRef, statics3_Release,
+    statics3_GetIids, statics3_GetRuntimeClassName, statics3_GetTrustLevel, statics3_get_mode, statics3_set_mode,
+    statics3_get_size, statics3_set_size};
+
+DEFINE_IINSPECTABLE(interop, IApplicationViewInteropStatics, struct factory, IActivationFactory_iface)
+static HRESULT WINAPI interop_get_id(IApplicationViewInteropStatics *iface, __x_ABI_CWindows_CUI_CCore_CICoreWindow *window, INT32 *out)
+{ return application_view_id_for_window(window, out); }
+static const IApplicationViewInteropStaticsVtbl interop_vtbl = {interop_QueryInterface, interop_AddRef, interop_Release,
+    interop_GetIids, interop_GetRuntimeClassName, interop_GetTrustLevel, interop_get_id};
+
 static struct factory factory =
 {
     {&activation_factory_vtbl},
     {&statics_vtbl},
     {&statics2_vtbl},
+    {&statics3_vtbl},
+    {&interop_vtbl},
     1,
 };
 

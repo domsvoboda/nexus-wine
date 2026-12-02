@@ -21,6 +21,7 @@
 #include "private.h"
 #include "appmodel.h"
 #include "wine/debug.h"
+#include "wine/package_identity.h"
 
 #include "pathcch.h"
 
@@ -131,270 +132,21 @@ static const struct IActivationFactoryVtbl factory_vtbl =
     factory_ActivateInstance,
 };
 
-struct storage_folder
+static INIT_ONCE storage_folder_once = INIT_ONCE_STATIC_INIT;
+static HRESULT (WINAPI *storage_folder_from_path)( HSTRING path, IStorageFolder **value );
+
+static BOOL CALLBACK load_storage_folder( INIT_ONCE *once, void *param, void **context )
 {
-    IStorageFolder IStorageFolder_iface;
-    IStorageItem IStorageItem_iface;
-    LONG ref;
-    WCHAR *path;
-};
+    HMODULE module = LoadLibraryExW( L"windows.storage.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32 );
 
-static inline struct storage_folder *impl_from_IStorageFolder( IStorageFolder *iface )
-{
-    return CONTAINING_RECORD( iface, struct storage_folder, IStorageFolder_iface );
-}
-
-static HRESULT WINAPI storage_folder_QueryInterface( IStorageFolder *iface, REFIID iid, void **out )
-{
-    struct storage_folder *impl = impl_from_IStorageFolder( iface );
-
-    TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
-
-    if (IsEqualGUID( iid, &IID_IUnknown ) ||
-        IsEqualGUID( iid, &IID_IInspectable ) ||
-        IsEqualGUID( iid, &IID_IStorageFolder ))
+    if (!module) return FALSE;
+    if (!(storage_folder_from_path = (void *)GetProcAddress(module, "__wine_storage_package_folder_from_path")))
     {
-        *out = &impl->IStorageFolder_iface;
-        IInspectable_AddRef( *out );
-        return S_OK;
+        FreeLibrary( module );
+        return FALSE;
     }
-
-    if (IsEqualGUID( iid, &IID_IStorageItem ))
-    {
-        *out = &impl->IStorageItem_iface;
-        IInspectable_AddRef( *out );
-        return S_OK;
-    }
-
-    FIXME( "%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid( iid ) );
-    *out = NULL;
-    return E_NOINTERFACE;
+    return TRUE;
 }
-
-static ULONG WINAPI storage_folder_AddRef( IStorageFolder *iface )
-{
-    struct storage_folder *impl = impl_from_IStorageFolder( iface );
-    ULONG ref = InterlockedIncrement( &impl->ref );
-    TRACE( "iface %p increasing refcount to %lu.\n", iface, ref );
-    return ref;
-}
-
-static ULONG WINAPI storage_folder_Release( IStorageFolder *iface )
-{
-    struct storage_folder *impl = impl_from_IStorageFolder( iface );
-    ULONG ref = InterlockedDecrement( &impl->ref );
-
-    TRACE( "iface %p decreasing refcount to %lu.\n", iface, ref );
-
-    if (!ref)
-    {
-        free( impl->path );
-        free( impl );
-    }
-    return ref;
-}
-
-static HRESULT WINAPI storage_folder_GetIids( IStorageFolder *iface, ULONG *iid_count, IID **iids )
-{
-    FIXME( "iface %p, iid_count %p, iids %p stub!\n", iface, iid_count, iids );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_GetRuntimeClassName( IStorageFolder *iface, HSTRING *class_name )
-{
-    FIXME( "iface %p, class_name %p stub!\n", iface, class_name );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_GetTrustLevel( IStorageFolder *iface, TrustLevel *trust_level )
-{
-    FIXME( "iface %p, trust_level %p stub!\n", iface, trust_level );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_CreateFileAsyncOverloadDefaultOptions( IStorageFolder *iface, HSTRING name,
-                                                                            IAsyncOperation_StorageFile **operation )
-{
-    FIXME( "iface %p, name %s, operation %p stub!\n", iface, debugstr_hstring(name), operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_CreateFileAsync( IStorageFolder *iface, HSTRING name, CreationCollisionOption options,
-                                                      IAsyncOperation_StorageFile **operation )
-{
-    FIXME( "iface %p, name %s, options %d, operation %p stub!\n", iface, debugstr_hstring(name), options, operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_CreateFolderAsyncOverloadDefaultOptions( IStorageFolder *iface, HSTRING name,
-                                                                              IAsyncOperation_StorageFolder **operation )
-{
-    FIXME( "iface %p, name %s, operation %p stub!\n", iface, debugstr_hstring(name), operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_CreateFolderAsync( IStorageFolder *iface, HSTRING name, CreationCollisionOption options,
-                                                        IAsyncOperation_StorageFolder **operation )
-{
-    FIXME( "iface %p, name %s, options %d, operation %p stub!\n", iface, debugstr_hstring(name), options, operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_GetFileAsync( IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFile **operation )
-{
-    FIXME( "iface %p, name %s, operation %p stub!\n", iface, debugstr_hstring(name), operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_GetFolderAsync( IStorageFolder *iface, HSTRING name, IAsyncOperation_StorageFolder **operation )
-{
-    FIXME( "iface %p, name %s, operation %p stub!\n", iface, debugstr_hstring(name), operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_GetItemAsync( IStorageFolder *iface, HSTRING name, IAsyncOperation_IStorageItem **operation )
-{
-    FIXME( "iface %p, name %s, operation %p stub!\n", iface, debugstr_hstring(name), operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_GetFilesAsyncOverloadDefaultOptionsStartAndCount( IStorageFolder *iface,
-                                                                                       IAsyncOperation_IVectorView_StorageFile **operation )
-{
-    FIXME( "iface %p, operation %p stub!\n", iface, operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_GetFoldersAsyncOverloadDefaultOptionsStartAndCount( IStorageFolder *iface,
-                                                                                         IAsyncOperation_IVectorView_StorageFolder **operation )
-{
-    FIXME( "iface %p, operation %p stub!\n", iface, operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_folder_GetItemsAsyncOverloadDefaultStartAndCount( IStorageFolder *iface,
-                                                                                IAsyncOperation_IVectorView_IStorageItem **operation )
-{
-    FIXME( "iface %p, operation %p stub!\n", iface, operation );
-    return E_NOTIMPL;
-}
-
-static const struct IStorageFolderVtbl storage_folder_vtbl =
-{
-    storage_folder_QueryInterface,
-    storage_folder_AddRef,
-    storage_folder_Release,
-    /* IInspectable methods */
-    storage_folder_GetIids,
-    storage_folder_GetRuntimeClassName,
-    storage_folder_GetTrustLevel,
-    /* IStorageFolder methods */
-    storage_folder_CreateFileAsyncOverloadDefaultOptions,
-    storage_folder_CreateFileAsync,
-    storage_folder_CreateFolderAsyncOverloadDefaultOptions,
-    storage_folder_CreateFolderAsync,
-    storage_folder_GetFileAsync,
-    storage_folder_GetFolderAsync,
-    storage_folder_GetItemAsync,
-    storage_folder_GetFilesAsyncOverloadDefaultOptionsStartAndCount,
-    storage_folder_GetFoldersAsyncOverloadDefaultOptionsStartAndCount,
-    storage_folder_GetItemsAsyncOverloadDefaultStartAndCount,
-};
-
-DEFINE_IINSPECTABLE( storage_item, IStorageItem, struct storage_folder, IStorageFolder_iface )
-
-static HRESULT WINAPI storage_item_RenameAsyncOverloadDefaultOptions( IStorageItem *iface, HSTRING name, IAsyncAction **operation )
-{
-    FIXME( "iface %p, name %s, operation %p stub!\n", iface, debugstr_hstring(name), operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_item_RenameAsync( IStorageItem *iface, HSTRING name, NameCollisionOption option, IAsyncAction **operation )
-{
-    FIXME( "iface %p, name %s, option %d, operation %p stub!\n", iface, debugstr_hstring(name), option, operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_item_DeleteAsyncOverloadDefaultOptions( IStorageItem *iface, IAsyncAction **operation )
-{
-    FIXME( "iface %p, operation %p stub!\n", iface, operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_item_DeleteAsync( IStorageItem *iface, StorageDeleteOption option, IAsyncAction **operation )
-{
-    FIXME( "iface %p, option %d, operation %p stub!\n", iface, option, operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_item_GetBasicPropertiesAsync( IStorageItem *iface, IAsyncOperation_BasicProperties **operation )
-{
-    FIXME( "iface %p, operation %p stub!\n", iface, operation );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_item_get_Name( IStorageItem *iface, HSTRING *value )
-{
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_item_get_Path( IStorageItem *iface, HSTRING *value )
-{
-    struct storage_folder *impl = impl_from_IStorageItem( iface );
-    WCHAR buffer[MAX_PATH];
-    HRESULT hr;
-
-    TRACE( "iface %p, value %p\n", iface, value );
-
-    if (!value) return E_INVALIDARG;
-    *value = NULL;
-    if (impl->path) return WindowsCreateString( impl->path, wcslen(impl->path), value );
-    if (!GetModuleFileNameW( NULL, buffer, MAX_PATH )) return HRESULT_FROM_WIN32( GetLastError() );
-    if (FAILED( hr = PathCchRemoveFileSpec( buffer, ARRAY_SIZE(buffer) ) )) return hr;
-
-    return WindowsCreateString( buffer, wcslen(buffer), value );
-}
-
-static HRESULT WINAPI storage_item_get_Attributes( IStorageItem *iface, FileAttributes *value )
-{
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_item_get_DateCreated( IStorageItem *iface, DateTime *value )
-{
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
-}
-
-static HRESULT WINAPI storage_item_IsOfType( IStorageItem *iface, StorageItemTypes type, boolean *value )
-{
-    FIXME( "iface %p, type %d, value %p stub!\n", iface, type, value );
-    return E_NOTIMPL;
-}
-
-static const struct IStorageItemVtbl storage_item_vtbl =
-{
-    storage_item_QueryInterface,
-    storage_item_AddRef,
-    storage_item_Release,
-    /* IInspectable methods */
-    storage_item_GetIids,
-    storage_item_GetRuntimeClassName,
-    storage_item_GetTrustLevel,
-    /* IStorageItem methods */
-    storage_item_RenameAsyncOverloadDefaultOptions,
-    storage_item_RenameAsync,
-    storage_item_DeleteAsyncOverloadDefaultOptions,
-    storage_item_DeleteAsync,
-    storage_item_GetBasicPropertiesAsync,
-    storage_item_get_Name,
-    storage_item_get_Path,
-    storage_item_get_Attributes,
-    storage_item_get_DateCreated,
-    storage_item_IsOfType,
-};
 
 struct package_id
 {
@@ -626,6 +378,7 @@ done:
 
 #include "package_metadata.h"
 #include "package_deployment.h"
+#include "package_launch_mode.h"
 
 struct package
 {
@@ -637,6 +390,7 @@ struct package
     WCHAR *root;
     struct package_metadata metadata;
     HRESULT deployment_status;
+    BOOL current;
 };
 
 static inline struct package *impl_from_IPackage( IPackage *iface )
@@ -745,26 +499,30 @@ static HRESULT WINAPI package_get_Id( IPackage *iface, IPackageId **value )
 static HRESULT WINAPI package_get_InstalledLocation( IPackage *iface, IStorageFolder **value )
 {
     struct package *package = impl_from_IPackage( iface );
-    struct storage_folder *impl;
+    const WCHAR *root = package->root;
+    WCHAR buffer[MAX_PATH];
+    HSTRING path;
+    DWORD length;
+    HRESULT hr;
 
-    TRACE( "iface %p, value %p\n", iface, value );
-
+    TRACE( "iface %p, value %p.\n", iface, value );
     if (!value) return E_INVALIDARG;
     *value = NULL;
-    if (!(impl = calloc( 1, sizeof(*impl) ))) return E_OUTOFMEMORY;
-
-    impl->IStorageFolder_iface.lpVtbl = &storage_folder_vtbl;
-    impl->IStorageItem_iface.lpVtbl = &storage_item_vtbl;
-    impl->ref = 1;
-    if (package->root && !(impl->path = package_wcsdup( package->root )))
+    if (!root)
     {
-        free( impl );
-        return E_OUTOFMEMORY;
+        if (!(length = GetModuleFileNameW(NULL, buffer, ARRAY_SIZE(buffer))))
+            return HRESULT_FROM_WIN32( GetLastError() );
+        if (length == ARRAY_SIZE(buffer)) return HRESULT_FROM_WIN32( ERROR_INSUFFICIENT_BUFFER );
+        if (FAILED(hr = PathCchRemoveFileSpec(buffer, ARRAY_SIZE(buffer)))) return hr;
+        root = buffer;
     }
 
-    *value = &impl->IStorageFolder_iface;
-    TRACE( "created IStorageFolder %p.\n", *value );
-    return S_OK;
+    if (!InitOnceExecuteOnce(&storage_folder_once, load_storage_folder, NULL, NULL))
+        return HRESULT_FROM_WIN32( ERROR_MOD_NOT_FOUND );
+    if (FAILED(hr = WindowsCreateString(root, wcslen(root), &path))) return hr;
+    hr = storage_folder_from_path( path, value );
+    WindowsDeleteString( path );
+    return hr;
 }
 
 static HRESULT WINAPI package_get_IsFramework( IPackage *iface, boolean *value )
@@ -854,11 +612,15 @@ static HRESULT WINAPI package2_get_IsBundle( IPackage2 *iface, boolean *value )
 
 static HRESULT WINAPI package2_get_IsDevelopmentMode( IPackage2 *iface, boolean *value )
 {
+    struct package *impl = impl_from_IPackage2( iface );
+
     if (!value) return E_INVALIDARG;
     *value = FALSE;
-    /* This state comes from an explicit normal registration, not from finding
-     * a loose manifest or from the signature's existence alone. */
-    return impl_from_IPackage2(iface)->deployment_status;
+    /* A launch declaration applies only to the package owning the process. */
+    if (impl->current && impl->deployment_status == E_NOTIMPL)
+        return package_launch_development_mode( impl->root,
+                impl_from_IPackageId( impl->id )->full_name, value );
+    return impl->deployment_status;
 }
 
 static const struct IPackage2Vtbl package2_vtbl =
@@ -886,9 +648,14 @@ static HRESULT WINAPI package4_get_SignatureKind( IPackage4 *iface, PackageSigna
 
 static HRESULT WINAPI package4_get_IsOptional( IPackage4 *iface, boolean *value )
 {
+    const struct package_metadata *metadata = &impl_from_IPackage4(iface)->metadata;
+
     if (!value) return E_INVALIDARG;
     *value = FALSE;
-    return E_NOTIMPL;
+    if (FAILED(metadata->status)) return metadata->status;
+    if (metadata->main_dependencies_unsupported) return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+    *value = metadata->main_dependency_count != 0;
+    return S_OK;
 }
 
 static HRESULT WINAPI package4_VerifyContentIntegrityAsync( IPackage4 *iface, IAsyncOperation_boolean **operation )
@@ -911,7 +678,7 @@ static HRESULT package_current_deployment( const WCHAR *root, const struct packa
 /* Takes ownership of id, including on failure. Metadata and deployment
  * failures are recorded rather than hidden; the dependency path rejects a
  * child whose own metadata or registration is not authenticated. */
-static HRESULT package_create( IPackageId *id, const WCHAR *root, BOOL parse_dependencies, IPackage **out )
+static HRESULT package_create_current( IPackageId *id, const WCHAR *root, BOOL parse_dependencies, IPackage **out )
 {
     struct package *impl;
 
@@ -931,6 +698,7 @@ static HRESULT package_create( IPackageId *id, const WCHAR *root, BOOL parse_dep
         IPackage_Release( &impl->IPackage_iface );
         return E_OUTOFMEMORY;
     }
+    impl->current = TRUE;
     impl->metadata.status = package_metadata_read_at( root, impl_from_IPackageId(id), parse_dependencies,
                                                       &impl->metadata, NULL );
     impl->deployment_status = root ? package_current_deployment( root, impl_from_IPackageId(id) ) : E_INVALIDARG;
@@ -938,11 +706,10 @@ static HRESULT package_create( IPackageId *id, const WCHAR *root, BOOL parse_dep
     return S_OK;
 }
 
-/* Build a package from the exact manifest bytes that the catalog already
- * authenticated against its container. This avoids authenticating one read and
- * then re-reading a mutable file for the child's metadata. */
-static HRESULT package_create_verified( IPackageId *id, const WCHAR *root, const BYTE *manifest,
-                                        DWORD manifest_length, IPackage **out )
+/* Use the same manifest bytes that dependency resolution checked. */
+static HRESULT package_create_from_manifest( IPackageId *id, const WCHAR *root, const BYTE *manifest,
+                                             DWORD manifest_length, HRESULT deployment_status,
+                                             IPackage **out )
 {
     struct package *impl;
     HRESULT hr;
@@ -965,9 +732,7 @@ static HRESULT package_create_verified( IPackageId *id, const WCHAR *root, const
     }
     hr = package_metadata_parse( manifest, manifest_length, impl_from_IPackageId(id), TRUE,
                                  &impl->metadata, NULL );
-    /* The catalog verified this exact manifest against the registered
-     * container, Ready/mode/provider and root before handing it over. */
-    impl->deployment_status = S_OK;
+    impl->deployment_status = deployment_status;
     if (FAILED(hr))
     {
         IPackage_Release( &impl->IPackage_iface );
@@ -1007,7 +772,7 @@ static HRESULT WINAPI package_statics_get_Current( IPackageStatics *iface, IPack
     { IPackageId_Release( id ); return E_OUTOFMEMORY; }
     if ((error = GetCurrentPackagePath( &length, root )))
     { free( root ); IPackageId_Release( id ); return HRESULT_FROM_WIN32(error); }
-    hr = package_create( id, root, TRUE, value );
+    hr = package_create_current( id, root, TRUE, value );
     free( root );
     if (SUCCEEDED(hr)) TRACE( "created IPackage %p.\n", *value );
     return hr;

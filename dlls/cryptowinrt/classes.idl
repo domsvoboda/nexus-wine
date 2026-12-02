@@ -20,6 +20,7 @@
 #pragma winrt ns_prefix
 
 import "windows.security.cryptography.idl";
+import "windows.security.cryptography.core.idl";
 import "windows.security.credentials.idl";
 
 namespace Windows.Security.Cryptography {
@@ -27,4 +28,13 @@ namespace Windows.Security.Cryptography {
 }
 namespace Windows.Security.Credentials {
     runtimeclass KeyCredentialManager;
+}
+
+namespace Windows.Security.Cryptography.Core {
+    runtimeclass AsymmetricAlgorithmNames;
+    runtimeclass AsymmetricKeyAlgorithmProvider;
+    runtimeclass HashAlgorithmProvider;
+    runtimeclass SymmetricAlgorithmNames;
+    runtimeclass SymmetricKeyAlgorithmProvider;
+    runtimeclass CryptographicEngine;
 }

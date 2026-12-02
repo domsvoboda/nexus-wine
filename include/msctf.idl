@@ -279,6 +279,30 @@ interface ITfThreadMgrEx : ITfThreadMgr
         [out] DWORD *flags);
 }
 
+/* The UWP thread manager omits AssociateFocus from the desktop interface. */
+[
+    object,
+    uuid(0ab198ef-6477-4ee8-8812-6780edb82d5e),
+    pointer_default(unique)
+]
+interface ITfThreadMgr2 : IUnknown
+{
+    HRESULT Activate([out] TfClientId *id);
+    HRESULT Deactivate();
+    HRESULT CreateDocumentMgr([out] ITfDocumentMgr **manager);
+    HRESULT EnumDocumentMgrs([out] IEnumTfDocumentMgrs **enumerator);
+    HRESULT GetFocus([out] ITfDocumentMgr **focus);
+    HRESULT SetFocus([in] ITfDocumentMgr *focus);
+    HRESULT IsThreadFocus([out] BOOL *focus);
+    HRESULT GetFunctionProvider([in] REFCLSID clsid, [out] ITfFunctionProvider **provider);
+    HRESULT EnumFunctionProviders([out] IEnumTfFunctionProviders **enumerator);
+    HRESULT GetGlobalCompartment([out] ITfCompartmentMgr **manager);
+    HRESULT ActivateEx([out] TfClientId *id, [in] DWORD flags);
+    HRESULT GetActiveFlags([out] DWORD *flags);
+    HRESULT SuspendKeystrokeHandling();
+    HRESULT ResumeKeystrokeHandling();
+}
+
 [
     object,
     uuid(d7540241-f9a1-4364-befc-dbcd2c4395b7),

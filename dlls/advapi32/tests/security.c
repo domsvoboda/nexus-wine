@@ -3610,6 +3610,7 @@ static void test_CreateDirectoryA(void)
     OBJECT_ATTRIBUTES attr;
     char tmpfile[MAX_PATH];
     char tmpdir[MAX_PATH];
+    char child[MAX_PATH];
     HANDLE token, hTemp;
     IO_STATUS_BLOCK io;
     struct _SID *owner;
@@ -3791,7 +3792,6 @@ static void test_CreateDirectoryA(void)
     ok(error == ERROR_SUCCESS, "GetNamedSecurityInfo failed with error %ld\n", error);
     bret = GetAclInformation(pDacl, &acl_size, sizeof(acl_size), AclSizeInformation);
     ok(bret, "GetAclInformation failed\n");
-    todo_wine
     ok(acl_size.AceCount == 0, "GetAclInformation returned unexpected entry count (%ld != 0).\n",
                                acl_size.AceCount);
     LocalFree(pSD);
@@ -3799,7 +3799,6 @@ static void test_CreateDirectoryA(void)
     error = GetNamedSecurityInfoA(tmpfile, SE_FILE_OBJECT,
                                   OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
                                   (PSID *)&owner, NULL, &pDacl, NULL, &pSD);
-    todo_wine
     ok(acl_size.AceCount == 0, "GetAclInformation returned unexpected entry count (%ld != 0).\n",
                                acl_size.AceCount);
     LocalFree(pSD);
@@ -3851,6 +3850,28 @@ static void test_CreateDirectoryA(void)
                                acl_size.AceCount);
     LocalFree(pSD);
 
+    /* An empty DACL must still deny directory data access and child creation. */
+    SetLastError(0xdeadbeef);
+    hTemp = CreateFileA(tmpfile, FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                       NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL);
+    error = GetLastError();
+    ok(hTemp == INVALID_HANDLE_VALUE, "Opened directory with an empty DACL.\n");
+    ok(error == ERROR_ACCESS_DENIED, "Expected ERROR_ACCESS_DENIED, got %lu.\n", error);
+    if (hTemp != INVALID_HANDLE_VALUE) CloseHandle(hTemp);
+
+    strcpy(child, tmpfile);
+    lstrcatA(child, "/denied-child");
+    SetLastError(0xdeadbeef);
+    hTemp = CreateFileA(child, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    error = GetLastError();
+    ok(hTemp == INVALID_HANDLE_VALUE, "Created child in directory with an empty DACL.\n");
+    ok(error == ERROR_ACCESS_DENIED, "Expected ERROR_ACCESS_DENIED, got %lu.\n", error);
+    if (hTemp != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(hTemp);
+        DeleteFileA(child);
+    }
+
     SetLastError(0xdeadbeef);
     bret = RemoveDirectoryA(tmpfile);
     error = GetLastError();
@@ -3860,6 +3881,24 @@ static void test_CreateDirectoryA(void)
     pSD = &sd;
     InitializeSecurityDescriptor(pSD, SECURITY_DESCRIPTOR_REVISION);
     pDacl = HeapAlloc(GetProcessHeap(), 0, 100);
+    bret = InitializeAcl(pDacl, 100, ACL_REVISION);
+    ok(bret, "Failed to initialize ACL.\n");
+    bret = AddAccessAllowedAceEx(pDacl, ACL_REVISION, 0, FILE_TRAVERSE, user_sid);
+    ok(bret, "Failed to add traversal ACE.\n");
+    bret = SetSecurityDescriptorDacl(pSD, TRUE, pDacl, FALSE);
+    ok(bret, "Failed to set traversal-only DACL.\n");
+    bret = SetFileSecurityA(tmpfile, DACL_SECURITY_INFORMATION, pSD);
+    ok(bret, "SetFileSecurityA failed with error %lu\n", GetLastError());
+    SetLastError(0xdeadbeef);
+    hTemp = CreateFileA(child, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    error = GetLastError();
+    ok(hTemp == INVALID_HANDLE_VALUE, "Created child with traversal-only directory access.\n");
+    ok(error == ERROR_ACCESS_DENIED, "Expected ERROR_ACCESS_DENIED, got %lu.\n", error);
+    if (hTemp != INVALID_HANDLE_VALUE)
+    {
+        CloseHandle(hTemp);
+        DeleteFileA(child);
+    }
     bret = InitializeAcl(pDacl, 100, ACL_REVISION);
     ok(bret, "Failed to initialize ACL.\n");
     bret = AddAccessAllowedAceEx(pDacl, ACL_REVISION, 0, GENERIC_ALL, user_sid);
@@ -3933,7 +3972,6 @@ static void test_CreateDirectoryA(void)
     ok(error == ERROR_SUCCESS, "GetNamedSecurityInfo failed with error %ld\n", error);
     bret = GetAclInformation(pDacl, &acl_size, sizeof(acl_size), AclSizeInformation);
     ok(bret, "GetAclInformation failed\n");
-    todo_wine
     ok(acl_size.AceCount == 0, "GetAclInformation returned unexpected entry count (%ld != 0).\n",
                                acl_size.AceCount);
     LocalFree(pSD);
@@ -3944,7 +3982,6 @@ static void test_CreateDirectoryA(void)
     ok(error == ERROR_SUCCESS, "GetNamedSecurityInfo failed with error %ld\n", error);
     bret = GetAclInformation(pDacl, &acl_size, sizeof(acl_size), AclSizeInformation);
     ok(bret, "GetAclInformation failed\n");
-    todo_wine
     ok(acl_size.AceCount == 0, "GetAclInformation returned unexpected entry count (%ld != 0).\n",
                                acl_size.AceCount);
     LocalFree(pSD);

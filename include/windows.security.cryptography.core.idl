@@ -43,4 +43,327 @@ namespace Windows.Security.Cryptography.Core {
         [contract(Windows.Foundation.UniversalApiContract, 1.0)]
         BCryptEccFullPublicKey   = 4,
     };
+
+
+    typedef enum CryptographicPrivateKeyBlobType CryptographicPrivateKeyBlobType;
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum CryptographicPrivateKeyBlobType
+    {
+        Pkcs8RawPrivateKeyInfo = 0,
+        Pkcs1RsaPrivateKey = 1,
+        BCryptPrivateKey = 2,
+        Capi1PrivateKey = 3,
+        BCryptEccFullPrivateKey = 4,
+    };
+
+    runtimeclass EncryptedAndAuthenticatedData;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.EncryptedAndAuthenticatedData),
+        uuid(6fa42fe7-1ecb-4b00-bea5-60b83f862f17)
+    ]
+    interface IEncryptedAndAuthenticatedData : IInspectable
+    {
+        [propget] HRESULT EncryptedData([out, retval] Windows.Storage.Streams.IBuffer **value);
+        [propget] HRESULT AuthenticationTag([out, retval] Windows.Storage.Streams.IBuffer **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    runtimeclass EncryptedAndAuthenticatedData
+    {
+        [default] interface Windows.Security.Cryptography.Core.IEncryptedAndAuthenticatedData;
+    }
+    runtimeclass KeyDerivationParameters;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.KeyDerivationParameters),
+        uuid(7bf05967-047b-4a8c-964a-469ffd5522e2)
+    ]
+    interface IKeyDerivationParameters : IInspectable
+    {
+        [propget] HRESULT KdfGenericBinary([out, retval] Windows.Storage.Streams.IBuffer **value);
+        [propput] HRESULT KdfGenericBinary([in] Windows.Storage.Streams.IBuffer *value);
+        [propget] HRESULT IterationCount([out, retval] UINT32 *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    runtimeclass KeyDerivationParameters
+    {
+        [default] interface Windows.Security.Cryptography.Core.IKeyDerivationParameters;
+    }
+
+    runtimeclass AsymmetricAlgorithmNames;
+    runtimeclass AsymmetricKeyAlgorithmProvider;
+    runtimeclass SymmetricAlgorithmNames;
+    runtimeclass SymmetricKeyAlgorithmProvider;
+    runtimeclass CryptographicEngine;
+    runtimeclass CryptographicKey;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.AsymmetricAlgorithmNames),
+        uuid(caf6fce4-67c0-46aa-84f9-752e77449f9b)
+    ]
+    interface IAsymmetricAlgorithmNamesStatics : IInspectable
+    {
+        [propget] HRESULT RsaPkcs1([out, retval] HSTRING *value);
+        [propget] HRESULT RsaOaepSha1([out, retval] HSTRING *value);
+        [propget] HRESULT RsaOaepSha256([out, retval] HSTRING *value);
+        [propget] HRESULT RsaOaepSha384([out, retval] HSTRING *value);
+        [propget] HRESULT RsaOaepSha512([out, retval] HSTRING *value);
+        [propget] HRESULT EcdsaP256Sha256([out, retval] HSTRING *value);
+        [propget] HRESULT EcdsaP384Sha384([out, retval] HSTRING *value);
+        [propget] HRESULT EcdsaP521Sha512([out, retval] HSTRING *value);
+        [propget] HRESULT DsaSha1([out, retval] HSTRING *value);
+        [propget] HRESULT DsaSha256([out, retval] HSTRING *value);
+        [propget] HRESULT RsaSignPkcs1Sha1([out, retval] HSTRING *value);
+        [propget] HRESULT RsaSignPkcs1Sha256([out, retval] HSTRING *value);
+        [propget] HRESULT RsaSignPkcs1Sha384([out, retval] HSTRING *value);
+        [propget] HRESULT RsaSignPkcs1Sha512([out, retval] HSTRING *value);
+        [propget] HRESULT RsaSignPssSha1([out, retval] HSTRING *value);
+        [propget] HRESULT RsaSignPssSha256([out, retval] HSTRING *value);
+        [propget] HRESULT RsaSignPssSha384([out, retval] HSTRING *value);
+        [propget] HRESULT RsaSignPssSha512([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 4.0),
+        exclusiveto(Windows.Security.Cryptography.Core.AsymmetricAlgorithmNames),
+        uuid(f141c0d6-4bff-4f23-ba66-6045b137d5df)
+    ]
+    interface IAsymmetricAlgorithmNamesStatics2 : IInspectable
+    {
+        [propget] HRESULT EcdsaSha256([out, retval] HSTRING *value);
+        [propget] HRESULT EcdsaSha384([out, retval] HSTRING *value);
+        [propget] HRESULT EcdsaSha512([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.AsymmetricKeyAlgorithmProvider),
+        uuid(e8d2ff37-6259-4e88-b7e0-94191fde699e)
+    ]
+    interface IAsymmetricKeyAlgorithmProvider : IInspectable
+    {
+        [propget] HRESULT AlgorithmName([out, retval] HSTRING *value);
+        HRESULT CreateKeyPair([in] UINT32 length, [out, retval] Windows.Security.Cryptography.Core.CryptographicKey **value);
+        HRESULT ImportDefaultPrivateKeyBlob([in] Windows.Storage.Streams.IBuffer *data, [out, retval] Windows.Security.Cryptography.Core.CryptographicKey **value);
+        HRESULT ImportKeyPairWithBlobType([in] Windows.Storage.Streams.IBuffer *data, [in] Windows.Security.Cryptography.Core.CryptographicPrivateKeyBlobType type, [out, retval] Windows.Security.Cryptography.Core.CryptographicKey **value);
+        HRESULT ImportDefaultPublicKeyBlob([in] Windows.Storage.Streams.IBuffer *data, [out, retval] Windows.Security.Cryptography.Core.CryptographicKey **value);
+        HRESULT ImportPublicKeyWithBlobType([in] Windows.Storage.Streams.IBuffer *data, [in] Windows.Security.Cryptography.Core.CryptographicPublicKeyBlobType type, [out, retval] Windows.Security.Cryptography.Core.CryptographicKey **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.AsymmetricKeyAlgorithmProvider),
+        uuid(425bde18-a7f3-47a6-a8d2-c48d6033a65c)
+    ]
+    interface IAsymmetricKeyAlgorithmProviderStatics : IInspectable
+    {
+        HRESULT OpenAlgorithm([in] HSTRING name, [out, retval] Windows.Security.Cryptography.Core.AsymmetricKeyAlgorithmProvider **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.SymmetricAlgorithmNames),
+        uuid(6870727b-c996-4eae-84d7-79b2aeb73b9c)
+    ]
+    interface ISymmetricAlgorithmNamesStatics : IInspectable
+    {
+        [propget] HRESULT DesCbc([out, retval] HSTRING *value);
+        [propget] HRESULT DesEcb([out, retval] HSTRING *value);
+        [propget] HRESULT TripleDesCbc([out, retval] HSTRING *value);
+        [propget] HRESULT TripleDesEcb([out, retval] HSTRING *value);
+        [propget] HRESULT Rc2Cbc([out, retval] HSTRING *value);
+        [propget] HRESULT Rc2Ecb([out, retval] HSTRING *value);
+        [propget] HRESULT AesCbc([out, retval] HSTRING *value);
+        [propget] HRESULT AesEcb([out, retval] HSTRING *value);
+        [propget] HRESULT AesGcm([out, retval] HSTRING *value);
+        [propget] HRESULT AesCcm([out, retval] HSTRING *value);
+        [propget] HRESULT AesCbcPkcs7([out, retval] HSTRING *value);
+        [propget] HRESULT AesEcbPkcs7([out, retval] HSTRING *value);
+        [propget] HRESULT DesCbcPkcs7([out, retval] HSTRING *value);
+        [propget] HRESULT DesEcbPkcs7([out, retval] HSTRING *value);
+        [propget] HRESULT TripleDesCbcPkcs7([out, retval] HSTRING *value);
+        [propget] HRESULT TripleDesEcbPkcs7([out, retval] HSTRING *value);
+        [propget] HRESULT Rc2CbcPkcs7([out, retval] HSTRING *value);
+        [propget] HRESULT Rc2EcbPkcs7([out, retval] HSTRING *value);
+        [propget] HRESULT Rc4([out, retval] HSTRING *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.SymmetricKeyAlgorithmProvider),
+        uuid(3d7e4a33-3bd0-4902-8ac8-470d50d21376)
+    ]
+    interface ISymmetricKeyAlgorithmProvider : IInspectable
+    {
+        [propget] HRESULT AlgorithmName([out, retval] HSTRING *value);
+        [propget] HRESULT BlockLength([out, retval] UINT32 *value);
+        HRESULT CreateSymmetricKey([in] Windows.Storage.Streams.IBuffer *data, [out, retval] Windows.Security.Cryptography.Core.CryptographicKey **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.SymmetricKeyAlgorithmProvider),
+        uuid(8d3b2326-1f37-491f-b60e-f5431b26b483)
+    ]
+    interface ISymmetricKeyAlgorithmProviderStatics : IInspectable
+    {
+        HRESULT OpenAlgorithm([in] HSTRING name, [out, retval] Windows.Security.Cryptography.Core.SymmetricKeyAlgorithmProvider **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.CryptographicKey),
+        uuid(ed2a3b70-8e7b-4009-8401-ffd1a62eeb27)
+    ]
+    interface ICryptographicKey : IInspectable
+    {
+        [propget] HRESULT KeySize([out, retval] UINT32 *value);
+        HRESULT ExportDefaultPrivateKeyBlobType([out, retval] Windows.Storage.Streams.IBuffer **value);
+        HRESULT ExportPrivateKeyWithBlobType([in] Windows.Security.Cryptography.Core.CryptographicPrivateKeyBlobType type, [out, retval] Windows.Storage.Streams.IBuffer **value);
+        HRESULT ExportDefaultPublicKeyBlobType([out, retval] Windows.Storage.Streams.IBuffer **value);
+        HRESULT ExportPublicKeyWithBlobType([in] Windows.Security.Cryptography.Core.CryptographicPublicKeyBlobType type, [out, retval] Windows.Storage.Streams.IBuffer **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.CryptographicEngine),
+        uuid(9fea0639-6ff7-4c85-a095-95eb31715eb9)
+    ]
+    interface ICryptographicEngineStatics : IInspectable
+    {
+        HRESULT Encrypt([in] Windows.Security.Cryptography.Core.CryptographicKey *key, [in] Windows.Storage.Streams.IBuffer *data, [in] Windows.Storage.Streams.IBuffer *iv, [out, retval] Windows.Storage.Streams.IBuffer **value);
+        HRESULT Decrypt([in] Windows.Security.Cryptography.Core.CryptographicKey *key, [in] Windows.Storage.Streams.IBuffer *data, [in] Windows.Storage.Streams.IBuffer *iv, [out, retval] Windows.Storage.Streams.IBuffer **value);
+        HRESULT EncryptAndAuthenticate([in] Windows.Security.Cryptography.Core.CryptographicKey *key, [in] Windows.Storage.Streams.IBuffer *data, [in] Windows.Storage.Streams.IBuffer *iv, [in] Windows.Storage.Streams.IBuffer *auth_data, [out, retval] Windows.Security.Cryptography.Core.EncryptedAndAuthenticatedData **value);
+        HRESULT DecryptAndAuthenticate([in] Windows.Security.Cryptography.Core.CryptographicKey *key, [in] Windows.Storage.Streams.IBuffer *data, [in] Windows.Storage.Streams.IBuffer *iv, [in] Windows.Storage.Streams.IBuffer *auth_data, [in] Windows.Storage.Streams.IBuffer *tag, [out, retval] Windows.Storage.Streams.IBuffer **value);
+        HRESULT Sign([in] Windows.Security.Cryptography.Core.CryptographicKey *key, [in] Windows.Storage.Streams.IBuffer *data, [out, retval] Windows.Storage.Streams.IBuffer **value);
+        HRESULT VerifySignature([in] Windows.Security.Cryptography.Core.CryptographicKey *key, [in] Windows.Storage.Streams.IBuffer *data, [in] Windows.Storage.Streams.IBuffer *signature, [out, retval] boolean *value);
+        HRESULT DeriveKeyMaterial([in] Windows.Security.Cryptography.Core.CryptographicKey *key, [in] Windows.Security.Cryptography.Core.KeyDerivationParameters *parameters, [in] UINT32 length, [out, retval] Windows.Storage.Streams.IBuffer **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both),
+        static(Windows.Security.Cryptography.Core.IAsymmetricAlgorithmNamesStatics, Windows.Foundation.UniversalApiContract, 1.0),
+        static(Windows.Security.Cryptography.Core.IAsymmetricAlgorithmNamesStatics2, Windows.Foundation.UniversalApiContract, 4.0)
+    ]
+    runtimeclass AsymmetricAlgorithmNames
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both),
+        static(Windows.Security.Cryptography.Core.IAsymmetricKeyAlgorithmProviderStatics, Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    runtimeclass AsymmetricKeyAlgorithmProvider
+    {
+        [default] interface Windows.Security.Cryptography.Core.IAsymmetricKeyAlgorithmProvider;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both),
+        static(Windows.Security.Cryptography.Core.ISymmetricAlgorithmNamesStatics, Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    runtimeclass SymmetricAlgorithmNames
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both),
+        static(Windows.Security.Cryptography.Core.ISymmetricKeyAlgorithmProviderStatics, Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    runtimeclass SymmetricKeyAlgorithmProvider
+    {
+        [default] interface Windows.Security.Cryptography.Core.ISymmetricKeyAlgorithmProvider;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both),
+        static(Windows.Security.Cryptography.Core.ICryptographicEngineStatics, Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    runtimeclass CryptographicEngine
+    {
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass CryptographicKey
+    {
+        [default] interface Windows.Security.Cryptography.Core.ICryptographicKey;
+    }
+
+    runtimeclass HashAlgorithmProvider;
+    runtimeclass CryptographicHash;
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.CryptographicHash),
+        uuid(5904d1b6-ad31-4603-a3a4-b1bda98e2562)
+    ]
+    interface IHashComputation : IInspectable
+    {
+        HRESULT Append([in] Windows.Storage.Streams.IBuffer *data);
+        HRESULT GetValueAndReset([out, retval] Windows.Storage.Streams.IBuffer **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.HashAlgorithmProvider),
+        uuid(be9b3080-b2c3-422b-bce1-ec90efb5d7b5)
+    ]
+    interface IHashAlgorithmProvider : IInspectable
+    {
+        [propget] HRESULT AlgorithmName([out, retval] HSTRING *value);
+        [propget] HRESULT HashLength([out, retval] UINT32 *value);
+        HRESULT HashData([in] Windows.Storage.Streams.IBuffer *data, [out, retval] Windows.Storage.Streams.IBuffer **value);
+        HRESULT CreateHash([out, retval] Windows.Security.Cryptography.Core.CryptographicHash **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.Security.Cryptography.Core.HashAlgorithmProvider),
+        uuid(9fac9741-5cc4-4336-ae38-6212b75a915a)
+    ]
+    interface IHashAlgorithmProviderStatics : IInspectable
+    {
+        HRESULT OpenAlgorithm([in] HSTRING algorithm, [out, retval] Windows.Security.Cryptography.Core.HashAlgorithmProvider **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both),
+        static(Windows.Security.Cryptography.Core.IHashAlgorithmProviderStatics, Windows.Foundation.UniversalApiContract, 1.0)
+    ]
+    runtimeclass HashAlgorithmProvider
+    {
+        [default] interface Windows.Security.Cryptography.Core.IHashAlgorithmProvider;
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        marshaling_behavior(agile),
+        threading(both)
+    ]
+    runtimeclass CryptographicHash
+    {
+        [default] interface Windows.Security.Cryptography.Core.IHashComputation;
+    }
 }

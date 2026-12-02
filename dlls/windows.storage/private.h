@@ -42,6 +42,7 @@
 #define WIDL_using_Windows_Storage_Streams
 #include "windows.storage.h"
 #include "windows.storage.streams.h"
+#include "fileio.h"
 #include "robuffer.h"
 #include "async_private.h"
 
@@ -54,12 +55,25 @@ HRESULT async_operation_buffer_uint32_create( IUnknown *invoker, IUnknown *param
         IAsyncOperationWithProgress_IBuffer_UINT32 **out );
 HRESULT async_operation_uint32_uint32_create( IUnknown *invoker, IUnknown *param, async_operation_callback callback,
         IAsyncOperationWithProgress_UINT32_UINT32 **out );
+HRESULT async_operation_boolean_create( IUnknown *invoker, IUnknown *param, async_operation_callback callback,
+        IAsyncOperation_boolean **out );
+HRESULT async_operation_inspectable_create( const GUID *iid, IUnknown *invoker, IUnknown *param,
+        async_operation_callback callback, IAsyncOperation_IInspectable **out );
 
 extern IActivationFactory *random_access_stream_reference_factory;
 extern IActivationFactory *memory_stream_activation_factory;
 extern IActivationFactory *file_open_picker_factory;
 
 HRESULT hstring_vector_create( IVector_HSTRING **out );
+extern IActivationFactory *fileio_factory;
+extern IActivationFactory *storage_file_factory;
+extern IActivationFactory *storage_folder_factory;
+HRESULT WINAPI __wine_storage_file_from_path_async( HSTRING path, IAsyncOperation_StorageFile **out );
+HRESULT storage_file_from_path( HSTRING path, BOOL read_only, IStorageFile **out );
+HRESULT storage_file_get_async( HSTRING path, BOOL read_only, IAsyncOperation_StorageFile **out );
+BOOL storage_name_collision( DWORD error );
+HRESULT storage_create_unique_path( HSTRING *path, UINT32 stem, DWORD (*create)(const WCHAR *) );
+HRESULT storage_file_create_async( HSTRING path, CreationCollisionOption options, IAsyncOperation_StorageFile **out );
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \
@@ -145,3 +159,5 @@ HRESULT hstring_vector_create( IVector_HSTRING **out );
     }
 
 #endif
+
+HRESULT file_stream_create( HANDLE file, BOOL writable, IRandomAccessStream **out );

@@ -1,0 +1,34 @@
+#pragma makedep header
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+import "inspectable.idl";
+namespace Wine.Globalization {
+    typedef struct FontWeight { UINT16 Weight; } FontWeight;
+    [uuid(b12e5c3a-b76d-459b-beeb-901151cd77d1)]
+    interface ILanguageFont : IInspectable {
+        [propget] HRESULT FontFamily([out, retval] HSTRING *value);
+        [propget] HRESULT FontWeight([out, retval] Wine.Globalization.FontWeight *value);
+        [propget] HRESULT FontStretch([out, retval] INT32 *value);
+        [propget] HRESULT FontStyle([out, retval] INT32 *value);
+        [propget] HRESULT ScaleFactor([out, retval] DOUBLE *value);
+    }
+    [uuid(f33a7fc3-3a5c-4aea-b9ff-b39fb242f7f6)]
+    interface ILanguageFontGroup : IInspectable {
+        [propget] HRESULT UITextFont([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT UIHeadingFont([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT UITitleFont([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT UICaptionFont([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT UINotificationHeadingFont([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT TraditionalDocumentFont([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT ModernDocumentFont([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT DocumentHeadingFont([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT FixedWidthTextFont([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT DocumentAlternate1Font([out, retval] Wine.Globalization.ILanguageFont **value);
+        [propget] HRESULT DocumentAlternate2Font([out, retval] Wine.Globalization.ILanguageFont **value);
+    }
+    [uuid(fcaeac67-4e77-49c7-b856-dde934fc735b)]
+    interface ILanguageFontGroupFactory : IInspectable {
+        HRESULT CreateLanguageFontGroup([in] HSTRING language, [out, retval] Wine.Globalization.ILanguageFontGroup **value);
+    }
+}

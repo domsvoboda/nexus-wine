@@ -25,6 +25,7 @@
 #define COBJMACROS
 #include "windef.h"
 #include "winbase.h"
+#include "winreg.h"
 #include "winstring.h"
 
 #include "activation.h"
@@ -36,8 +37,11 @@
 #include "windows.storage.h"
 
 extern IActivationFactory *application_data_factory;
-extern IActivationFactory *storage_file_factory;
+HRESULT application_data_get_version( UINT32 *version );
+HRESULT application_data_set_version( UINT32 version, IApplicationDataSetVersionHandler *handler, IAsyncAction **out );
 HRESULT application_data_folder( const WCHAR *name, IStorageFolder **value );
+HRESULT application_data_open_settings( REGSAM access, BOOL create, HKEY *key );
+HRESULT application_data_local_settings( IApplicationDataContainer **value );
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

@@ -2,6 +2,7 @@
  * AppModel identity for unpacked package trees. Metadata describes the image's
  * package, not a Store account, receipt, entitlement or security capability.
  * No registry, environment or current-directory identity is manufactured. */
+#include "wine/package_identity.h"
 #include "tomcrypt.h"
 
 #define PACKAGE_XML_LIMIT (1024 * 1024)
@@ -25,6 +26,28 @@ struct package_identity
     UINT32 architecture;
     BOOL valid;
 };
+
+/* Optional metadata for resolving externally prepared framework dependencies.
+ * Identity discovery does not consume it or claim these packages are installed. */
+struct package_dependency
+{
+    struct package_dependency *next;
+    WCHAR name[51], publisher[8193];
+    PACKAGE_VERSION minimum;
+};
+struct package_manifest_metadata
+{
+    struct package_dependency *dependencies, *last;
+    unsigned int count;
+    BOOL framework;
+};
+static void package_metadata_free(struct package_manifest_metadata *metadata)
+{
+    struct package_dependency *dependency, *next;
+    for (dependency = metadata->dependencies; dependency; dependency = next)
+    { next = dependency->next; package_free(dependency); }
+    memset(metadata, 0, sizeof(*metadata));
+}
 
 static BOOL package_space( WCHAR c ) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 static const WCHAR *package_find( const WCHAR *p, WCHAR c, unsigned int count )
@@ -177,7 +200,8 @@ static struct package_span package_namespace( struct package_span name, struct p
 
 /* A bounded well-formed XML reader. Namespaces apply at each element, spoofed
  * nested Identity elements, comments and prefixed extension elements are inert. */
-static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *id, const WCHAR *relative )
+static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *id, const WCHAR *relative,
+                                   struct package_manifest_metadata *metadata )
 {
     struct package_element stack[PACKAGE_XML_DEPTH];
     struct package_namespace ns[PACKAGE_XML_NS];
@@ -188,6 +212,8 @@ static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *
     WCHAR first_app[65] = {0}, matching_app[65] = {0};
     unsigned int depth = 0, bindings = 0, before, count, i, j, kind, identities = 0, applications = 0;
     BOOL empty, closing, root_closed = FALSE;
+    WCHAR framework[32] = {0};
+    unsigned int framework_length = 0, frameworks = 0;
 
     while (*p)
     {
@@ -197,6 +223,11 @@ static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *
             while (*p && *p != '<') { if (!depth && !package_space( *p )) return FALSE; p++; }
             value.p = start; value.n = p - start;
             if (!package_decode( value, NULL, ~0u )) return FALSE;
+            if (metadata && depth && stack[depth - 1].kind == 5)
+            {
+                if (!package_decode(value, framework + framework_length, ARRAY_SIZE(framework) - framework_length)) return FALSE;
+                framework_length = wcslen(framework);
+            }
             continue;
         }
         if (!wcsncmp( p, L"<!--", 4 ))
@@ -212,6 +243,13 @@ static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *
         if (!wcsncmp( p, L"<![CDATA[", 9 ))
         {
             if (!depth || !(end = wcsstr( p + 9, L"]]>" ))) return FALSE;
+            if (metadata && stack[depth - 1].kind == 5)
+            {
+                unsigned int length = end - p - 9;
+                if (length >= ARRAY_SIZE(framework) - framework_length) return FALSE;
+                memcpy(framework + framework_length, p + 9, length * sizeof(WCHAR));
+                framework[framework_length += length] = 0;
+            }
             p = end + 3; continue;
         }
         if (p[1] == '!') return FALSE;
@@ -230,6 +268,7 @@ static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *
             continue;
         }
         if (root_closed || depth == PACKAGE_XML_DEPTH) return FALSE;
+        if (metadata && depth && stack[depth - 1].kind == 5) return FALSE;
         before = bindings; count = 0;
         for (;;)
         {
@@ -289,6 +328,29 @@ static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *
                 if (id->architecture == ~0u) return FALSE;
             }
             else if (depth == 1 && package_span_is( local, L"Applications" )) kind = 2;
+            else if (metadata && depth == 1 && package_span_is(local, L"Dependencies")) kind = 3;
+            else if (metadata && depth == 1 && package_span_is(local, L"Properties")) kind = 4;
+            else if (metadata && depth == 2 && stack[depth - 1].kind == 4 && package_span_is(local, L"Framework"))
+            {
+                if (++frameworks != 1) return FALSE;
+                kind = 5;
+            }
+            else if (metadata && depth == 2 && stack[depth - 1].kind == 3 && package_span_is(local, L"PackageDependency"))
+            {
+                struct package_dependency *dependency;
+                if (++metadata->count > 128 || !(dependency = package_alloc(sizeof(*dependency)))) return FALSE;
+                memset(dependency, 0, sizeof(*dependency));
+                if (!package_get_attribute(attrs, count, L"Name", dependency->name, ARRAY_SIZE(dependency->name), TRUE) ||
+                    !package_string(dependency->name, 3, 50) ||
+                    !package_get_attribute(attrs, count, L"Publisher", dependency->publisher, ARRAY_SIZE(dependency->publisher), TRUE) ||
+                    !*dependency->publisher ||
+                    !package_get_attribute(attrs, count, L"MinVersion", version, ARRAY_SIZE(version), FALSE) ||
+                    (*version && !package_version(version, &dependency->minimum)))
+                { package_free(dependency); return FALSE; }
+                if (metadata->last) metadata->last->next = dependency;
+                else metadata->dependencies = dependency;
+                metadata->last = dependency;
+            }
             else if (depth == 2 && stack[depth - 1].kind == 2 && package_span_is( local, L"Application" ))
             {
                 if (++applications > 100 || !package_get_attribute( attrs, count, L"Id", app, ARRAY_SIZE(app), TRUE ) ||
@@ -313,6 +375,15 @@ static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *
         else { bindings = before; if (!depth) root_closed = TRUE; }
     }
     if (depth || !root_closed || identities != 1) return FALSE;
+    if (metadata && frameworks)
+    {
+        WCHAR *first = framework, *last = framework + framework_length;
+        while (package_space(*first)) ++first;
+        while (last > first && package_space(last[-1])) --last;
+        *last = 0;
+        if (wcscmp(first, L"true") && wcscmp(first, L"false")) return FALSE;
+        metadata->framework = !wcscmp(first, L"true");
+    }
     if (*matching_app) wcscpy( id->application, matching_app );
     else if (applications == 1) wcscpy( id->application, first_app );
     return TRUE;
@@ -320,20 +391,12 @@ static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *
 
 static BOOL package_publisher_id( struct package_identity *id )
 {
-    static const WCHAR alphabet[] = L"0123456789abcdefghjkmnpqrstvwxyz";
     hash_state state;
     unsigned char hash[32];
-    unsigned int i, j, bit, value;
     if (sha256_init( &state ) != CRYPT_OK ||
         sha256_process( &state, (const unsigned char *)id->publisher, wcslen( id->publisher ) * sizeof(WCHAR) ) != CRYPT_OK ||
         sha256_done( &state, hash ) != CRYPT_OK) return FALSE;
-    for (i = 0; i < 13; i++)
-    {
-        value = 0;
-        for (j = 0; j < 5; j++) { bit = i * 5 + j; value = (value << 1) | (bit < 64 ? (hash[bit / 8] >> (7 - bit % 8)) & 1 : 0); }
-        id->publisher_id[i] = alphabet[value];
-    }
-    id->publisher_id[13] = 0;
+    encode_package_publisher_id( hash, id->publisher_id );
     return TRUE;
 }
 
@@ -449,7 +512,7 @@ static BOOL CALLBACK package_initialize( INIT_ONCE *once, void *parameter, void 
         }
         text = package_read_manifest( file ); CloseHandle( file );
         if (!text) break;
-        parsed = package_parse_manifest( text, id, image + root_length + 1 ); package_free( text );
+        parsed = package_parse_manifest( text, id, image + root_length + 1, NULL ); package_free( text );
         if (!parsed || !package_publisher_id( id )) break;
         swprintf( id->family, ARRAY_SIZE(id->family), L"%s_%s", id->name, id->publisher_id );
         swprintf( id->full, ARRAY_SIZE(id->full), L"%s_%u.%u.%u.%u_%s_%s_%s", id->name,

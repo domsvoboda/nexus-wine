@@ -53,6 +53,7 @@
 
 #include "bcrypt.h"
 #include "pathcch.h"
+#include "shcore.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(mfplat);
 
@@ -7935,9 +7936,20 @@ void WINAPI MFHeapFree(void *p)
  */
 HRESULT WINAPI MFCreateMFByteStreamOnStreamEx(IUnknown *stream, IMFByteStream **bytestream)
 {
-    FIXME("(%p, %p): stub\n", stream, bytestream);
+    IStream *com_stream;
+    HRESULT hr;
 
-    return E_NOTIMPL;
+    TRACE("%p, %p.\n", stream, bytestream);
+
+    if (!bytestream) return E_POINTER;
+    *bytestream = NULL;
+    if (!stream) return E_INVALIDARG;
+    if (FAILED(hr = IUnknown_QueryInterface(stream, &IID_IStream, (void **)&com_stream)) &&
+        FAILED(hr = CreateStreamOverRandomAccessStream(stream, &IID_IStream, (void **)&com_stream)))
+        return hr;
+    hr = MFCreateMFByteStreamOnStream(com_stream, bytestream);
+    IStream_Release(com_stream);
+    return hr;
 }
 
 static HRESULT WINAPI system_clock_QueryInterface(IMFClock *iface, REFIID riid, void **obj)

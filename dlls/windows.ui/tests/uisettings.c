@@ -178,6 +178,7 @@ static void test_UISettings(void)
     static const WCHAR *uisettings_name = L"Windows.UI.ViewManagement.UISettings";
     IActivationFactory *factory;
     IUISettings3 *uisettings3;
+    IUISettings *settings;
     IInspectable *inspectable;
     DWORD default_theme;
     UIColorType type;
@@ -205,6 +206,19 @@ static void test_UISettings(void)
     hr = RoActivateInstance( str, &inspectable );
     ok( hr == S_OK, "Got unexpected hr %#lx.\n", hr );
     WindowsDeleteString( str );
+
+    hr = IInspectable_QueryInterface( inspectable, &IID_IUISettings, (void **)&settings );
+    ok( hr == S_OK, "QueryInterface returned %#lx.\n", hr );
+    if (SUCCEEDED( hr ))
+    {
+        BOOL expected;
+        boolean enabled;
+        hr = IUISettings_get_AnimationsEnabled( settings, &enabled );
+        ok( hr == S_OK, "AnimationsEnabled returned %#lx.\n", hr );
+        if (SystemParametersInfoW( SPI_GETCLIENTAREAANIMATION, 0, &expected, 0 ))
+            ok( enabled == !!expected, "AnimationsEnabled %u, expected %u.\n", enabled, !!expected );
+        IUISettings_Release( settings );
+    }
 
     hr = IInspectable_QueryInterface( inspectable, &IID_IUISettings3, (void **)&uisettings3 );
     ok( hr == S_OK || broken( hr == E_NOINTERFACE ), "Got unexpected hr %#lx.\n", hr );

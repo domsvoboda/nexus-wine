@@ -1,0 +1,51 @@
+#pragma makedep header
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+import "inspectable.idl";
+namespace Wine.Globalization
+{
+    [uuid(80653f68-2cb2-4c1f-b590-f0f52bf4fd1a)] interface ICalendarIdentifiersStatics : IInspectable
+    {
+        [propget] HRESULT Gregorian([out, retval] HSTRING *value);
+        [propget] HRESULT Hebrew([out, retval] HSTRING *value);
+        [propget] HRESULT Hijri([out, retval] HSTRING *value);
+        [propget] HRESULT Japanese([out, retval] HSTRING *value);
+        [propget] HRESULT Julian([out, retval] HSTRING *value);
+        [propget] HRESULT Korean([out, retval] HSTRING *value);
+        [propget] HRESULT Taiwan([out, retval] HSTRING *value);
+        [propget] HRESULT Thai([out, retval] HSTRING *value);
+        [propget] HRESULT UmAlQura([out, retval] HSTRING *value);
+    }
+    [uuid(a5007c49-7676-4db7-8631-1b6ff265caa9)] interface INumberFormatter : IInspectable
+    {
+        HRESULT FormatInt([in] INT64 value, [out, retval] HSTRING *result);
+        HRESULT FormatUInt([in] UINT64 value, [out, retval] HSTRING *result);
+        HRESULT FormatDouble([in] DOUBLE value, [out, retval] HSTRING *result);
+    }
+    [uuid(d4a8c1f0-80d0-4b0d-a89e-882c1e8f8310)] interface INumberFormatter2 : IInspectable
+    {
+        HRESULT FormatInt([in] INT64 value, [out, retval] HSTRING *result);
+        HRESULT FormatUInt([in] UINT64 value, [out, retval] HSTRING *result);
+        HRESULT FormatDouble([in] DOUBLE value, [out, retval] HSTRING *result);
+    }
+    [uuid(80332d21-aee1-4a39-baa2-07ed8c96daf6)] interface INumberFormatterOptions : IInspectable
+    {
+        [propget] HRESULT Languages([out, retval] IInspectable **value);
+        [propget] HRESULT GeographicRegion([out, retval] HSTRING *value);
+        [propget] HRESULT IntegerDigits([out, retval] INT32 *value);
+        [propput] HRESULT IntegerDigits([in] INT32 value);
+        [propget] HRESULT FractionDigits([out, retval] INT32 *value);
+        [propput] HRESULT FractionDigits([in] INT32 value);
+        [propget] HRESULT IsGrouped([out, retval] boolean *value);
+        [propput] HRESULT IsGrouped([in] boolean value);
+        [propget] HRESULT IsDecimalPointAlwaysDisplayed([out, retval] boolean *value);
+        [propput] HRESULT IsDecimalPointAlwaysDisplayed([in] boolean value);
+        [propget] HRESULT NumeralSystem([out, retval] HSTRING *value);
+        [propput] HRESULT NumeralSystem([in] HSTRING value);
+        [propget] HRESULT ResolvedLanguage([out, retval] HSTRING *value);
+        [propget] HRESULT ResolvedGeographicRegion([out, retval] HSTRING *value);
+    }
+    [uuid(0d018c9a-e393-46b8-b830-7a69c8f89fbb)] interface IDecimalFormatterFactory : IInspectable
+    { HRESULT CreateDecimalFormatter([in] IInspectable *languages, [in] HSTRING region, [out, retval] INumberFormatter **result); }
+}

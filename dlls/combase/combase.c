@@ -2443,6 +2443,9 @@ struct thread_context
     IContextCallback IContextCallback_iface;
     IObjContext IObjContext_iface;
     LONG refcount;
+    UINT64 apartment_id;
+    DWORD apartment_tid;
+    BOOL multi_threaded;
 };
 
 static inline struct thread_context *impl_from_IComThreadingInfo(IComThreadingInfo *iface)
@@ -2591,9 +2594,18 @@ static ULONG WINAPI thread_context_callback_Release(IContextCallback *iface)
 static HRESULT WINAPI thread_context_callback_ContextCallback(IContextCallback *iface,
         PFNCONTEXTCALL callback, ComCallData *param, REFIID riid, int method, IUnknown *punk)
 {
-    FIXME("%p, %p, %p, %s, %d, %p\n", iface, callback, param, debugstr_guid(riid), method, punk);
-
-    return E_NOTIMPL;
+    struct thread_context *context = impl_from_IContextCallback(iface);
+    struct apartment *apt;
+    HRESULT hr;
+    TRACE("%p, %p, %p, %s, %d, %p\n", iface, callback, param, debugstr_guid(riid), method, punk);
+    if (!callback || !riid || IsEqualIID(riid, &IID_IUnknown) || method < 3 || punk) return E_INVALIDARG;
+    apt = context->multi_threaded ? apartment_get_mta() : apartment_findfromtid(context->apartment_tid);
+    if (!apt) return RPC_E_DISCONNECTED;
+    if (apt->shutdown_id != context->apartment_id || apt->being_destroyed)
+        hr = RPC_E_DISCONNECTED;
+    else hr = apartment_context_callback(apt, callback, param);
+    apartment_release(apt);
+    return hr;
 }
 
 static const IContextCallbackVtbl thread_context_callback_vtbl =
@@ -2709,6 +2721,7 @@ static const IObjContextVtbl thread_object_context_vtbl =
 HRESULT WINAPI CoGetContextToken(ULONG_PTR *token)
 {
     struct tlsdata *tlsdata;
+    struct apartment *apt;
     HRESULT hr;
 
     TRACE("%p\n", token);
@@ -2725,13 +2738,28 @@ HRESULT WINAPI CoGetContextToken(ULONG_PTR *token)
     if (!token)
         return E_POINTER;
 
+    if (!(apt = apartment_get_current_or_mta())) return CO_E_NOTINITIALIZED;
+    if (tlsdata->context_token)
+    {
+        struct thread_context *context = impl_from_IObjContext(tlsdata->context_token);
+        if (context->apartment_id != apt->shutdown_id)
+        {
+            IObjContext_Release(tlsdata->context_token);
+            tlsdata->context_token = NULL;
+        }
+    }
     if (!tlsdata->context_token)
     {
         struct thread_context *context;
+        if (FAILED(hr = apartment_createwindowifneeded(apt)))
+        { apartment_release(apt); return hr; }
 
         context = calloc(1, sizeof(*context));
         if (!context)
-            return E_OUTOFMEMORY;
+        { apartment_release(apt); return E_OUTOFMEMORY; }
+        context->apartment_id = apt->shutdown_id;
+        context->apartment_tid = apt->tid;
+        context->multi_threaded = apt->multi_threaded;
 
         context->IComThreadingInfo_iface.lpVtbl = &thread_context_info_vtbl;
         context->IContextCallback_iface.lpVtbl = &thread_context_callback_vtbl;
@@ -2743,6 +2771,7 @@ HRESULT WINAPI CoGetContextToken(ULONG_PTR *token)
         tlsdata->context_token = &context->IObjContext_iface;
     }
 
+    apartment_release(apt);
     *token = (ULONG_PTR)tlsdata->context_token;
     TRACE("context_token %p\n", tlsdata->context_token);
 

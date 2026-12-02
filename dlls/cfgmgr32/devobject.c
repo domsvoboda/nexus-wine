@@ -312,35 +312,43 @@ static BOOL devprop_filters_validate( const DEVPROP_FILTER_EXPRESSION *filters, 
     return TRUE;
 }
 
-static LSTATUS copy_device_interface_property( HKEY hkey, const struct device_interface *iface, DEVPROPERTY *property )
+static LSTATUS copy_object_property( DEV_OBJECT_TYPE type, HKEY hkey, const void *object, DEVPROPERTY *property )
 {
     struct property prop;
     LSTATUS err;
 
     init_property( &prop, &property->CompKey.Key, &property->Type, property->Buffer, &property->BufferSize, TRUE );
-    if (!(err = query_device_interface_property( hkey, iface, &prop ))) return ERROR_SUCCESS;
-    if (err && err != ERROR_MORE_DATA) return ERROR_SUCCESS;
+    err = type == DevObjectTypeDevice ? query_device_property( hkey, object, &prop )
+                                     : query_device_interface_property( hkey, object, &prop );
+    if (!err) return ERROR_SUCCESS;
+    if (err != ERROR_MORE_DATA)
+    {
+        property->Type = DEVPROP_TYPE_EMPTY;
+        property->BufferSize = 0;
+        return ERROR_SUCCESS;
+    }
 
-    if (!(prop.buffer = malloc( property->BufferSize ))) return E_OUTOFMEMORY;
-    if ((err = query_device_interface_property( hkey, iface, &prop ))) free( prop.buffer );
+    if (!(prop.buffer = malloc( property->BufferSize ))) return ERROR_OUTOFMEMORY;
+    err = type == DevObjectTypeDevice ? query_device_property( hkey, object, &prop )
+                                     : query_device_interface_property( hkey, object, &prop );
+    if (err) free( prop.buffer );
     else property->Buffer = prop.buffer;
 
     return err;
 }
 
-static LSTATUS copy_device_interface_properties( HKEY hkey, const struct device_interface *iface, const DEVPROPCOMPKEY *keys, ULONG keys_len,
-                                                 DEVPROPERTY *properties, ULONG *props_len )
+static LSTATUS copy_object_properties( DEV_OBJECT_TYPE type, HKEY hkey, const void *object,
+                                       const DEVPROPCOMPKEY *keys, ULONG keys_len, DEVPROPERTY *properties, ULONG *props_len )
 {
-    const DEVPROPCOMPKEY *key, *end;
-    DEVPROPERTY *prop = properties;
     LSTATUS err = ERROR_SUCCESS;
+    ULONG i;
 
-    for (key = keys, end = keys + keys_len; !err && key < end; key++, prop++)
+    for (i = 0; !err && i < keys_len; i++)
     {
-        prop->CompKey = *key;
-        err = copy_device_interface_property( hkey, iface, prop );
+        properties[i].CompKey = keys[i];
+        err = copy_object_property( type, hkey, object, &properties[i] );
     }
-    *props_len = prop - properties;
+    *props_len = i;
 
     return err;
 }
@@ -353,22 +361,30 @@ static LSTATUS get_property_compare_keys( const DEVPROPKEY *keys, ULONG keys_len
     return ERROR_SUCCESS;
 }
 
-static LSTATUS copy_device_interface_property_keys( HKEY hkey, const struct device_interface *iface, const DEVPROPCOMPKEY **comp_keys, ULONG *comp_keys_len )
+static LSTATUS copy_object_property_keys( DEV_OBJECT_TYPE type, HKEY hkey, const void *object,
+                                          const DEVPROPCOMPKEY **comp_keys, ULONG *comp_keys_len )
 {
     DEVPROPKEY *tmp, *keys = NULL;
     LSTATUS err;
 
+    *comp_keys_len = 0;
+    *comp_keys = NULL;
     for (;;)
     {
-        if (!(err = enum_device_interface_property_keys( hkey, iface, keys, comp_keys_len ))) break;
-        if (err != ERROR_MORE_DATA) return err;
-        if (!(tmp = realloc( keys, *comp_keys_len * sizeof(*keys) ))) return ERROR_OUTOFMEMORY;
+        err = type == DevObjectTypeDevice ? enum_device_property_keys( hkey, object, keys, comp_keys_len )
+                                         : enum_device_interface_property_keys( hkey, object, keys, comp_keys_len );
+        if (err != ERROR_MORE_DATA) break;
+        if (!(tmp = realloc( keys, *comp_keys_len * sizeof(*keys) )))
+        {
+            err = ERROR_OUTOFMEMORY;
+            break;
+        }
         keys = tmp;
     }
 
-    get_property_compare_keys( keys, *comp_keys_len, comp_keys, comp_keys_len );
+    if (!err) err = get_property_compare_keys( keys, *comp_keys_len, comp_keys, comp_keys_len );
     free( keys );
-    return ERROR_SUCCESS;
+    return err;
 }
 
 typedef LSTATUS (*enum_device_object_cb)( DEV_OBJECT_TYPE type, const WCHAR *id, ULONG *props_len, DEVPROPERTY **props, void *context );
@@ -390,8 +406,10 @@ static UINT select_property( const DEVPROPCOMPKEY *key, DEVPROPERTY *props, DEVP
 
 static void select_properties( const DEVPROPCOMPKEY *keys, ULONG keys_len, DEVPROPERTY **props, ULONG *props_len )
 {
-    DEVPROPERTY *select_end = *props, *props_end = *props + *props_len;
+    DEVPROPERTY *select_end = *props, *props_end;
 
+    if (!*props_len) return;
+    props_end = *props + *props_len;
     for (UINT i = 0; i < keys_len; i++) select_end += select_property( keys + i, *props, select_end, props_end );
     *props_len = select_end - *props;
 
@@ -415,31 +433,31 @@ struct enum_dev_object_params
     void                            *context;
 };
 
-static LSTATUS enum_dev_objects_device_interface( HKEY hkey, const void *object, const WCHAR *name, UINT name_len, void *context )
+static LSTATUS enum_dev_objects_registry( HKEY hkey, const void *object, const WCHAR *name, UINT name_len, void *context )
 {
     struct enum_dev_object_params *params = context;
     ULONG keys_len = params->props_len, properties_len = 0;
-    const struct device_interface *iface = object;
     const DEVPROPCOMPKEY *keys = params->props;
     DEVPROPERTY *properties = NULL;
     LSTATUS err = ERROR_SUCCESS;
     BOOL matches;
 
-    TRACE( "hkey %p object %s name %s\n", hkey, debugstr_device_interface(iface), debugstr_w(name) );
+    if (!object) return ERROR_SUCCESS;
+    TRACE( "hkey %p type %d name %s\n", hkey, params->type, debugstr_w(name) );
 
     /* If we're also filtering objects, get all properties for this object. Once the filters have been
      * evaluated, free properties that have not been requested, and set cPropertyCount to comp_keys_len.  */
-    if (params->all_props || params->filters) err = copy_device_interface_property_keys( hkey, iface, &keys, &keys_len );
+    if (params->all_props || params->filters) err = copy_object_property_keys( params->type, hkey, object, &keys, &keys_len );
     if (!err)
     {
         if (keys_len && !(properties = calloc( keys_len, sizeof(*properties) ))) err = ERROR_OUTOFMEMORY;
-        else err = copy_device_interface_properties( hkey, iface, keys, keys_len, properties, &properties_len );
+        else err = copy_object_properties( params->type, hkey, object, keys, keys_len, properties, &properties_len );
     }
 
     if (!err)
     {
         /* Sort properties by DEVPROPCOMPKEY for faster filter evaluation. */
-        if (params->filters) qsort( properties, properties_len, sizeof(*properties), devproperty_compare );
+        if (params->filters && properties_len) qsort( properties, properties_len, sizeof(*properties), devproperty_compare );
 
         /* By default, the evaluation is performed by AND-ing all individual filter expressions. */
         matches = devprop_filter_matches_properties( properties, properties_len, DEVPROP_OPERATOR_AND_OPEN, params->filters, params->filters_end );
@@ -476,10 +494,11 @@ static LSTATUS enum_dev_objects( DEV_OBJECT_TYPE type, const DEVPROPCOMPKEY *pro
     {
     case DevObjectTypeDeviceInterface:
     case DevObjectTypeDeviceInterfaceDisplay:
-        return enum_device_interfaces( TRUE, enum_dev_objects_device_interface, &params );
+        return enum_device_interfaces( TRUE, enum_dev_objects_registry, &params );
+    case DevObjectTypeDevice:
+        return enum_devices( NULL, NULL, NULL, TRUE, enum_dev_objects_registry, &params );
 
     case DevObjectTypeDeviceContainer:
-    case DevObjectTypeDevice:
     case DevObjectTypeDeviceInterfaceClass:
     case DevObjectTypeAEP:
     case DevObjectTypeAEPContainer:
@@ -1104,11 +1123,11 @@ HRESULT WINAPI DevGetObjectPropertiesEx( DEV_OBJECT_TYPE type, const WCHAR *id, 
         if ((err = init_device_interface( &iface, id ))) break;
         if ((err = open_device_interface_key( &iface, KEY_ALL_ACCESS, TRUE, &hkey ))) break;
 
-        if (all_props) err = copy_device_interface_property_keys( hkey, &iface, &keys, &keys_len );
+        if (all_props) err = copy_object_property_keys( type, hkey, &iface, &keys, &keys_len );
         if (!err)
         {
             if ((properties_len = keys_len) && !(properties = calloc( keys_len, sizeof(*properties) ))) err = ERROR_OUTOFMEMORY;
-            else err = copy_device_interface_properties( hkey, &iface, keys, keys_len, properties, &properties_len );
+            else err = copy_object_properties( type, hkey, &iface, keys, keys_len, properties, &properties_len );
         }
 
         *buf = properties;

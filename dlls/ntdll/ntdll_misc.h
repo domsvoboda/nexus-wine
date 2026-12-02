@@ -95,6 +95,7 @@ extern void init_user_process_params(void);
 extern void get_resource_lcids( LANGID *user, LANGID *user_neutral, LANGID *system );
 
 /* module handling */
+extern unsigned int unity_uwp_fixup_module( void *module, SIZE_T image_size );
 extern FARPROC RELAY_GetProcAddress( HMODULE module, const IMAGE_EXPORT_DIRECTORY *exports,
                                      DWORD exp_size, FARPROC proc, DWORD ordinal, const WCHAR *user );
 extern FARPROC SNOOP_GetProcAddress( HMODULE hmod, const IMAGE_EXPORT_DIRECTORY *exports, DWORD exp_size,

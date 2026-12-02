@@ -1,0 +1,11 @@
+MODULE = windows.applicationmodel.resources.core.dll
+IMPORTS = combase uuid user32
+
+SOURCES = \
+	main.c \
+	loader.c \
+	manager.c \
+	pri.c \
+	resources_private.idl \
+	xbf.c \
+	registrations.rc

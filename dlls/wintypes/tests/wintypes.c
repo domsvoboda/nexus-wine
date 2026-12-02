@@ -502,6 +502,24 @@ static void test_IApiInformationStatics(void)
             tmp_agile_object, agile_object);
     IAgileObject_Release(tmp_agile_object);
 
+    /* Windows Phone device-family types are unavailable on desktop. */
+    hr = WindowsCreateString( L"Windows.Phone.UI.Input.HardwareButtons",
+            ARRAY_SIZE(L"Windows.Phone.UI.Input.HardwareButtons") - 1, &str );
+    ok( hr == S_OK, "WindowsCreateString failed, hr %#lx.\n", hr );
+    ret = TRUE;
+    hr = IApiInformationStatics_IsTypePresent( statics, str, &ret );
+    ok( hr == S_OK, "IsTypePresent failed, hr %#lx.\n", hr );
+    ok( !ret, "Phone-only type unexpectedly present.\n" );
+    WindowsDeleteString( str );
+
+    hr = WindowsCreateString( L"Windows.UI.ViewManagement.StatusBar",
+            ARRAY_SIZE(L"Windows.UI.ViewManagement.StatusBar") - 1, &str );
+    ok( hr == S_OK, "WindowsCreateString failed, hr %#lx.\n", hr );
+    ret = TRUE;
+    hr = IApiInformationStatics_IsTypePresent( statics, str, &ret );
+    ok( hr == S_OK && !ret, "Mobile StatusBar returned %#lx, %u.\n", hr, ret );
+    WindowsDeleteString( str );
+
     /* IsTypePresent() */
     hr = WindowsCreateString(L"Windows.Foundation.FoundationContract",
             wcslen(L"Windows.Foundation.FoundationContract"), &str);
@@ -518,12 +536,19 @@ static void test_IApiInformationStatics(void)
 
     ret = FALSE;
     hr = IApiInformationStatics_IsTypePresent(statics, str, &ret);
-    todo_wine
     ok(hr == S_OK, "IsTypePresent failed, hr %#lx.\n", hr);
     todo_wine
     ok(ret == TRUE, "IsTypePresent returned FALSE.\n");
 
     WindowsDeleteString(str);
+
+    hr = WindowsCreateString( L"Windows.Foundation.NonexistentRuntimeClass",
+            ARRAY_SIZE(L"Windows.Foundation.NonexistentRuntimeClass") - 1, &str );
+    ok( hr == S_OK, "WindowsCreateString failed, hr %#lx.\n", hr );
+    ret = TRUE;
+    hr = IApiInformationStatics_IsTypePresent( statics, str, &ret );
+    ok( hr == S_OK && !ret, "Unknown type returned %#lx, %u.\n", hr, ret );
+    WindowsDeleteString( str );
 
     /* IsMethodPresent() */
     hr = WindowsCreateString(L"Windows.Foundation.Metadata.IApiInformationStatics",
@@ -595,6 +620,24 @@ static void test_IApiInformationStatics(void)
 
     WindowsDeleteString(str2);
     WindowsDeleteString(str);
+
+    if (!strcmp(winetest_platform, "wine"))
+    {
+        WindowsCreateString(L"Windows.UI.Text.RichEditTextDocument", wcslen(L"Windows.UI.Text.RichEditTextDocument"), &str);
+        WindowsCreateString(L"GetMath", 7, &str2);
+        ret = TRUE;
+        hr = IApiInformationStatics_IsMethodPresent(statics, str, str2, &ret);
+        ok(hr == S_OK && !ret, "Unsupported rich-edit math reported present, hr %#lx value %u.\n", hr, ret);
+        WindowsDeleteString(str2);
+        WindowsDeleteString(str);
+        WindowsCreateString(L"Windows.UI.Xaml.Controls.Primitives.FlyoutBase", wcslen(L"Windows.UI.Xaml.Controls.Primitives.FlyoutBase"), &str);
+        WindowsCreateString(L"Closing", 7, &str2);
+        ret = TRUE;
+        hr = IApiInformationStatics_IsEventPresent(statics, str, str2, &ret);
+        ok(hr == S_OK && !ret, "Unsupported flyout event reported present, hr %#lx value %u.\n", hr, ret);
+        WindowsDeleteString(str2);
+        WindowsDeleteString(str);
+    }
 
     /* IsEventPresent() */
     hr = WindowsCreateString(L"Windows.Devices.Enumeration.IDeviceWatcher",
@@ -1090,6 +1133,20 @@ static void test_IPropertyValueStatics(void)
 
 #undef TEST_PROPERTY_VALUE
 
+    hr = IPropertyValueStatics_CreateDouble(statics, double_value, &inspectable);
+    ok(hr == S_OK, "CreateDouble returned %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        HSTRING runtime_name = NULL;
+        hr = IInspectable_GetRuntimeClassName(inspectable, &runtime_name);
+        ok(hr == S_OK, "GetRuntimeClassName returned %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+            ok(!wcscmp(WindowsGetStringRawBuffer(runtime_name, NULL), L"Windows.Foundation.IReference`1<Double>"),
+               "Unexpected class name %s.\n", wine_dbgstr_hstring(runtime_name));
+        WindowsDeleteString(runtime_name);
+        IInspectable_Release(inspectable);
+    }
+
     /* Test property value array */
 #define TEST_PROPERTY_COUNT 2
 #define TEST_PROPERTY_VALUE_ARRAY(PROPERTY_TYPE, TYPE, VALUE)                                   \
@@ -1196,6 +1253,23 @@ static void test_IPropertyValueStatics(void)
     TEST_PROPERTY_VALUE_IREFERENCE(Point, IReference_Point, point_value, iref_point, ret_point)
     TEST_PROPERTY_VALUE_IREFERENCE(Size, IReference_Size, size_value, iref_size, ret_size)
     TEST_PROPERTY_VALUE_IREFERENCE(Rect, IReference_Rect, rect_value, iref_rect, ret_rect)
+    {
+        static const GUID iid_char16 = {0xfb393ef3,0xbbac,0x5bd5,{0x91,0x44,0x84,0xf2,0x35,0x76,0xf4,0x15}};
+        struct char16_vtbl { IInspectableVtbl base; HRESULT (WINAPI *get_Value)(IInspectable *, WCHAR *); };
+        IInspectable *reference = NULL;
+        WCHAR result = 0;
+        hr = IPropertyValueStatics_CreateChar16(statics, wchar_value, &inspectable);
+        ok(hr == S_OK, "CreateChar16 returned %#lx.\n", hr);
+        hr = IInspectable_QueryInterface(inspectable, &iid_char16, (void **)&reference);
+        ok(hr == S_OK, "IReference<Char16> query returned %#lx.\n", hr);
+        if (reference)
+        {
+            hr = ((const struct char16_vtbl *)reference->lpVtbl)->get_Value(reference, &result);
+            ok(hr == S_OK && result == wchar_value, "Char16 value %#x, hr %#lx.\n", result, hr);
+            IInspectable_Release(reference);
+        }
+        IInspectable_Release(inspectable);
+    }
 
 #undef TEST_PROPERTY_VALUE_IREFERENCE
 
@@ -1470,6 +1544,25 @@ static void test_IPropertySet(void)
     hr = IPropertySet_QueryInterface( propset, &IID_IMap_HSTRING_IInspectable, (void **)&map );
     IPropertySet_Release( propset );
     ok( hr == S_OK, "QueryInterface failed, got %#lx\n", hr );
+
+    /* A present key may hold a null reference (for example a cleared save field). */
+    hr = IMap_HSTRING_IInspectable_Insert( map, NULL, NULL, &boolean );
+    ok( hr == S_OK && !boolean, "Null Insert returned %#lx, %u.\n", hr, boolean );
+    val = (void *)0xdeadbeef;
+    hr = IMap_HSTRING_IInspectable_Lookup( map, NULL, &val );
+    ok( hr == S_OK && !val, "Null Lookup returned %#lx, %p.\n", hr, val );
+    hr = IMap_HSTRING_IInspectable_GetView( map, &map_view );
+    ok( hr == S_OK, "GetView returned %#lx.\n", hr );
+    val = (void *)0xdeadbeef;
+    hr = IMapView_HSTRING_IInspectable_Lookup( map_view, NULL, &val );
+    ok( hr == S_OK && !val, "Null view Lookup returned %#lx, %p.\n", hr, val );
+    IMapView_HSTRING_IInspectable_Release( map_view );
+    hr = IMap_HSTRING_IInspectable_Remove( map, NULL );
+    ok( hr == S_OK, "Null Remove returned %#lx.\n", hr );
+    hr = IMap_HSTRING_IInspectable_Insert( map, NULL, NULL, &boolean );
+    ok( hr == S_OK, "Null Insert returned %#lx.\n", hr );
+    hr = IMap_HSTRING_IInspectable_Clear( map );
+    ok( hr == S_OK, "Null Clear returned %#lx.\n", hr );
 
     boolean = TRUE;
     hr = IMap_HSTRING_IInspectable_HasKey( map, NULL, &boolean );
@@ -1868,6 +1961,91 @@ static void test_DataWriter(void)
     RoUninitialize();
 }
 
+static void test_DataReaderWriterStrings(void)
+{
+    static const WCHAR text[] = {'A',0x00e9,0,0x03a9};
+    static const BYTE utf8[] = {0x41,0xc3,0xa9,0,0xce,0xa9};
+    static const BYTE utf16le[] = {0x41,0,0xe9,0,0,0,0xa9,3};
+    static const BYTE utf16be[] = {0,0x41,0,0xe9,0,0,3,0xa9};
+    const BYTE *expected[] = {utf8,utf16le,utf16be};
+    const UINT32 sizes[] = {6,8,8};
+    IActivationFactory *factory;
+    IDataReaderStatics *statics;
+    IDataReader *reader;
+    IDataWriter *writer;
+    IInspectable *instance;
+    IBuffer *buffer;
+    HSTRING value, actual;
+    UINT32 size, measured, remaining, i;
+    BYTE *bytes;
+    HRESULT hr;
+
+    RoInitialize(RO_INIT_MULTITHREADED);
+    hr = get_activation_factory(L"Windows.Storage.Streams.DataWriter", &factory);
+    ok(hr == S_OK, "Writer factory returned %#lx.\n", hr);
+    if (FAILED(hr)) goto done;
+    hr = IActivationFactory_ActivateInstance(factory, &instance);
+    IActivationFactory_Release(factory);
+    ok(hr == S_OK, "Writer activation returned %#lx.\n", hr);
+    if (FAILED(hr)) goto done;
+    hr = IInspectable_QueryInterface(instance, &IID_IDataWriter, (void **)&writer);
+    IInspectable_Release(instance);
+    ok(hr == S_OK, "Writer interface returned %#lx.\n", hr);
+    if (FAILED(hr)) goto done;
+    WindowsCreateString(text, ARRAY_SIZE(text), &value);
+    for (i = 0; i < ARRAY_SIZE(expected); ++i)
+    {
+        hr = IDataWriter_put_UnicodeEncoding(writer, i);
+        ok(hr == S_OK, "Encoding %u returned %#lx.\n", i, hr);
+        measured = size = 0xdeadbeef;
+        hr = IDataWriter_MeasureString(writer, value, &measured);
+        ok(hr == S_OK && measured == sizes[i], "Measure %u returned %#lx, %u.\n", i, hr, measured);
+        hr = IDataWriter_WriteString(writer, value, &size);
+        ok(hr == S_OK && size == sizes[i], "Write %u returned %#lx, %u.\n", i, hr, size);
+        hr = IDataWriter_DetachBuffer(writer, &buffer);
+        ok(hr == S_OK, "Detach returned %#lx.\n", hr);
+        if (FAILED(hr)) continue;
+        IBuffer_get_Length(buffer, &size);
+        bytes = buffer_get_data(buffer);
+        ok(size == sizes[i] && !memcmp(bytes, expected[i], sizes[i]), "Wrong literal encoding %u.\n", i);
+        hr = get_activation_factory(L"Windows.Storage.Streams.DataReader", &factory);
+        ok(hr == S_OK, "Reader activation returned %#lx.\n", hr);
+        if (FAILED(hr)) {IBuffer_Release(buffer); continue;}
+        hr = IActivationFactory_QueryInterface(factory, &IID_IDataReaderStatics, (void **)&statics);
+        IActivationFactory_Release(factory);
+        ok(hr == S_OK, "Reader statics returned %#lx.\n", hr);
+        if (FAILED(hr)) {IBuffer_Release(buffer); continue;}
+        hr = IDataReaderStatics_FromBuffer(statics, buffer, &reader);
+        IDataReaderStatics_Release(statics);
+        IBuffer_Release(buffer);
+        ok(hr == S_OK, "FromBuffer returned %#lx.\n", hr);
+        if (FAILED(hr)) continue;
+        IDataReader_put_UnicodeEncoding(reader, i);
+        IDataReader_get_UnconsumedBufferLength(reader, &remaining);
+        ok(remaining == sizes[i], "Wrong initial remaining length %u.\n", remaining);
+        actual = (void *)0xdeadbeef;
+        hr = IDataReader_ReadString(reader, sizes[i] + 1, &actual);
+        ok(hr == E_BOUNDS && !actual, "Short read returned %#lx, %p.\n", hr, actual);
+        hr = IDataReader_ReadString(reader, i ? ARRAY_SIZE(text) : sizes[i], &actual);
+        ok(hr == S_OK, "ReadString returned %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            ok(WindowsGetStringLen(actual) == ARRAY_SIZE(text) &&
+               !memcmp(WindowsGetStringRawBuffer(actual, NULL), text, sizeof(text)), "Wrong decoded text.\n");
+            WindowsDeleteString(actual);
+        }
+        IDataReader_get_UnconsumedBufferLength(reader, &remaining);
+        ok(!remaining, "Unread bytes remain: %u.\n", remaining);
+        IDataReader_Release(reader);
+    }
+    hr = IDataWriter_WriteString(writer, NULL, &size);
+    ok(hr == S_OK && !size, "Empty write returned %#lx, %u.\n", hr, size);
+    WindowsDeleteString(value);
+    IDataWriter_Release(writer);
+done:
+    RoUninitialize();
+}
+
 START_TEST(wintypes)
 {
     IsWow64Process(GetCurrentProcess(), &is_wow64);
@@ -1880,4 +2058,5 @@ START_TEST(wintypes)
     test_RoResolveNamespace();
     test_IPropertySet();
     test_DataWriter();
+    test_DataReaderWriterStrings();
 }

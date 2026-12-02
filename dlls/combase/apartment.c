@@ -30,6 +30,8 @@
 #include "windef.h"
 #include "winbase.h"
 #include "servprov.h"
+#include "ctxtcall.h"
+#include "roapi.h"
 
 #include "combase_private.h"
 
@@ -37,6 +39,7 @@
 #include "wine/list.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(ole);
+WINE_DECLARE_DEBUG_CHANNEL(combase);
 
 enum comclass_threadingmodel
 {
@@ -50,6 +53,13 @@ enum comclass_threadingmodel
 static struct apartment *mta;
 static struct apartment *main_sta; /* the first STA */
 static struct list apts = LIST_INIT(apts);
+static UINT64 next_shutdown_id; /* protected by apt_cs, like apartment construction */
+
+struct shutdown_registration
+{
+    struct list entry;
+    IApartmentShutdown *callback;
+};
 
 static CRITICAL_SECTION apt_cs;
 static CRITICAL_SECTION_DEBUG apt_cs_debug =
@@ -372,6 +382,8 @@ static struct apartment *apartment_construct(DWORD model)
     list_init(&apt->stubmgrs);
     list_init(&apt->loaded_dlls);
     list_init(&apt->usage_cookies);
+    list_init(&apt->shutdown_callbacks);
+    apt->shutdown_id = ++next_shutdown_id;
     apt->ipidc = 0;
     apt->refs = 1;
     apt->remunk_exported = FALSE;
@@ -472,6 +484,18 @@ void apartment_release(struct apartment *apt)
         struct list *cursor, *cursor2;
 
         TRACE("destroying apartment %p, oxid %s\n", apt, wine_dbgstr_longlong(apt->oxid));
+
+        /* Other apartment references are gone. Do not hold a lock across callbacks. */
+        while ((cursor = list_head(&apt->shutdown_callbacks)))
+        {
+            struct shutdown_registration *registration = LIST_ENTRY(cursor, struct shutdown_registration, entry);
+            list_remove(cursor);
+            TRACE_(combase)("notifying %p of apartment %s shutdown\n", registration->callback,
+                    wine_dbgstr_longlong(apt->shutdown_id));
+            IApartmentShutdown_OnUninitialize(registration->callback, apt->shutdown_id);
+            IApartmentShutdown_Release(registration->callback);
+            free(registration);
+        }
 
         if (apt->local_server)
         {
@@ -1107,6 +1131,14 @@ static HRESULT apartment_hostobject(struct apartment *apt, const struct host_obj
 
 struct dispatch_params;
 
+struct context_call
+{
+    PFNCONTEXTCALL callback;
+    ComCallData *data;
+    UINT64 apartment_id;
+    HRESULT result;
+};
+
 static LRESULT CALLBACK apartment_wndproc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg)
@@ -1114,11 +1146,62 @@ static LRESULT CALLBACK apartment_wndproc(HWND hWnd, UINT msg, WPARAM wParam, LP
     case DM_EXECUTERPC:
         rpc_execute_call((struct dispatch_params *)lParam);
         return 0;
+    case DM_CONTEXTCALLBACK:
+    {
+        struct context_call *call = (struct context_call *)lParam;
+        struct apartment *apt = com_get_current_apt();
+        if (apt && apt->shutdown_id == call->apartment_id)
+            call->result = call->callback(call->data);
+        return 0;
+    }
     case DM_HOSTOBJECT:
         return apartment_hostobject(com_get_current_apt(), (const struct host_object_params *)lParam);
     default:
         return DefWindowProcW(hWnd, msg, wParam, lParam);
     }
+}
+
+/* Dispatch synchronously through the apartment's own message window. The
+ * caller holds a temporary apartment reference; contexts retain only its epoch,
+ * so retaining a context cannot keep an uninitialized apartment alive. */
+static DWORD WINAPI mta_context_thread(void *arg)
+{
+    struct context_call *call = arg;
+    HRESULT hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    if (SUCCEEDED(hr))
+    {
+        struct apartment *apt = com_get_current_apt();
+        if (apt && apt->shutdown_id == call->apartment_id)
+            call->result = call->callback(call->data);
+        CoUninitialize();
+    }
+    else call->result = hr;
+    return 0;
+}
+
+HRESULT apartment_context_callback(struct apartment *apt, PFNCONTEXTCALL callback, ComCallData *data)
+{
+    struct context_call call = {callback, data, apt->shutdown_id, RPC_E_DISCONNECTED};
+    struct apartment *current = com_get_current_apt();
+    if (current == apt) return callback(data);
+    if (!apt->multi_threaded)
+        SendMessageW(apartment_getwindow(apt), DM_CONTEXTCALLBACK, 0, (LPARAM)&call);
+    else if (!current)
+        mta_context_thread(&call);
+    else
+    {
+        HANDLE thread;
+        DWORD index;
+        HRESULT hr;
+        if (!(thread = CreateThread(NULL, 0, mta_context_thread, &call, 0, NULL)))
+            return HRESULT_FROM_WIN32(GetLastError());
+        hr = CoWaitForMultipleHandles(0, INFINITE, 1, &thread, &index);
+        /* Do not let the worker retain stack storage if a wait was interrupted. */
+        if (FAILED(hr)) WaitForSingleObject(thread, INFINITE);
+        CloseHandle(thread);
+        if (FAILED(hr)) return hr;
+    }
+    return call.result;
 }
 
 static BOOL apartment_is_model(const struct apartment *apt, DWORD model)
@@ -1284,6 +1367,73 @@ HWND apartment_getwindow(const struct apartment *apt)
 OXID apartment_getoxid(const struct apartment *apt)
 {
     return apt->oxid;
+}
+
+HRESULT WINAPI RoGetApartmentIdentifier(UINT64 *identifier)
+{
+    struct apartment *apt;
+
+    if (!identifier) return E_INVALIDARG;
+    if (!(apt = apartment_get_current_or_mta())) return CO_E_NOTINITIALIZED;
+    *identifier = apt->shutdown_id;
+    apartment_release(apt);
+    return S_OK;
+}
+
+HRESULT WINAPI RoRegisterForApartmentShutdown(IApartmentShutdown *callback, UINT64 *identifier,
+        APARTMENT_SHUTDOWN_REGISTRATION_COOKIE *cookie)
+{
+    struct shutdown_registration *registration;
+    struct apartment *apt;
+
+    if (!callback || !identifier || !cookie) return E_INVALIDARG;
+    if (!(apt = apartment_get_current_or_mta())) return CO_E_NOTINITIALIZED;
+    if (!(registration = malloc(sizeof(*registration))))
+    {
+        apartment_release(apt);
+        return E_OUTOFMEMORY;
+    }
+    registration->callback = callback;
+    IApartmentShutdown_AddRef(callback);
+    EnterCriticalSection(&apt->cs);
+    list_add_tail(&apt->shutdown_callbacks, &registration->entry);
+    LeaveCriticalSection(&apt->cs);
+    *identifier = apt->shutdown_id;
+    *cookie = (APARTMENT_SHUTDOWN_REGISTRATION_COOKIE)registration;
+    TRACE_(combase)("registered %p for apartment %s, cookie %p\n", callback,
+            wine_dbgstr_longlong(*identifier), *cookie);
+    apartment_release(apt);
+    return S_OK;
+}
+
+HRESULT WINAPI RoUnregisterForApartmentShutdown(APARTMENT_SHUTDOWN_REGISTRATION_COOKIE cookie)
+{
+    struct shutdown_registration *registration, *found = NULL;
+    struct apartment *apt;
+    HRESULT hr;
+
+    TRACE_(combase)("cookie %p\n", cookie);
+    if (!cookie) return E_INVALIDARG;
+    if (!(apt = apartment_get_current_or_mta())) return CO_E_NOTINITIALIZED;
+    EnterCriticalSection(&apt->cs);
+    LIST_FOR_EACH_ENTRY(registration, &apt->shutdown_callbacks, struct shutdown_registration, entry)
+    {
+        if ((APARTMENT_SHUTDOWN_REGISTRATION_COOKIE)registration == cookie)
+        {
+            list_remove(&registration->entry);
+            found = registration;
+            break;
+        }
+    }
+    LeaveCriticalSection(&apt->cs);
+    hr = found ? S_OK : E_INVALIDARG;
+    if (found)
+    {
+        IApartmentShutdown_Release(found->callback);
+        free(found);
+    }
+    apartment_release(apt);
+    return hr;
 }
 
 void apartment_global_cleanup(void)

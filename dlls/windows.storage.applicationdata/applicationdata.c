@@ -195,15 +195,15 @@ static HRESULT WINAPI application_data_GetTrustLevel( IApplicationData *iface, T
 
 static HRESULT WINAPI application_data_get_Version( IApplicationData *iface, UINT32 *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    TRACE( "iface %p, value %p.\n", iface, value );
+    return application_data_get_version( value );
 }
 
 static HRESULT WINAPI application_data_SetVersionAsync( IApplicationData *iface, UINT32 version, IApplicationDataSetVersionHandler *handler,
                                                         IAsyncAction **operation )
 {
-    FIXME( "iface %p, version %d, handler %p, operation %p stub!\n", iface, version, handler, operation );
-    return E_NOTIMPL;
+    TRACE( "iface %p, version %u, handler %p, operation %p.\n", iface, version, handler, operation );
+    return application_data_set_version( version, handler, operation );
 }
 
 static HRESULT WINAPI application_data_ClearAllAsync( IApplicationData *iface, IAsyncAction **operation )
@@ -220,8 +220,7 @@ static HRESULT WINAPI application_data_ClearAsync( IApplicationData *iface, Appl
 
 static HRESULT WINAPI application_data_get_LocalSettings( IApplicationData *iface, IApplicationDataContainer **value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    return application_data_local_settings( value );
 }
 
 static HRESULT WINAPI application_data_get_RoamingSettings( IApplicationData *iface, IApplicationDataContainer **value )
@@ -238,14 +237,14 @@ static HRESULT WINAPI application_data_get_LocalFolder( IApplicationData *iface,
 
 static HRESULT WINAPI application_data_get_RoamingFolder( IApplicationData *iface, IStorageFolder **value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    TRACE( "iface %p, value %p.\n", iface, value );
+    return application_data_folder( L"RoamingState", value );
 }
 
 static HRESULT WINAPI application_data_get_TemporaryFolder( IApplicationData *iface, IStorageFolder **value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    TRACE( "iface %p, value %p.\n", iface, value );
+    return application_data_folder( L"TempState", value );
 }
 
 static HRESULT WINAPI application_data_add_DataChanged( IApplicationData *iface, ITypedEventHandler_ApplicationData_IInspectable *handler,

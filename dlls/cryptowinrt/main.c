@@ -30,8 +30,55 @@
 #define WIDL_using_Windows_Security_Cryptography
 #include "windows.security.cryptography.h"
 #include "robuffer.h"
+#include "roapi.h"
+#include "windows.security.cryptography.core.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(crypto);
+
+HRESULT crypto_buffer_data(IBuffer *buffer, BYTE **data, UINT32 *length)
+{
+    IBufferByteAccess *access;
+    HRESULT hr;
+
+    if (!buffer) return E_INVALIDARG;
+    *data = NULL;
+    if (FAILED(hr = IBuffer_get_Length(buffer, length)) || !*length) return hr;
+    if (FAILED(hr = IBuffer_QueryInterface(buffer, &IID_IBufferByteAccess, (void **)&access))) return hr;
+    hr = IBufferByteAccess_Buffer(access, data);
+    IBufferByteAccess_Release(access);
+    return hr;
+}
+
+HRESULT crypto_buffer_create(const BYTE *data, UINT32 size, IBuffer **out)
+{
+    static const WCHAR runtime_class[] = L"Windows.Storage.Streams.Buffer";
+    HSTRING_HEADER header;
+    IBufferFactory *factory;
+    HSTRING class_name;
+    IBuffer *buffer;
+    IBufferByteAccess *access;
+    BYTE *dest;
+    HRESULT hr;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (size && !data) return E_INVALIDARG;
+    WindowsCreateStringReference(runtime_class, ARRAY_SIZE(runtime_class) - 1, &header, &class_name);
+    if (FAILED(hr = RoGetActivationFactory(class_name, &IID_IBufferFactory, (void **)&factory))) return hr;
+    hr = IBufferFactory_Create(factory, size, &buffer);
+    IBufferFactory_Release(factory);
+    if (FAILED(hr)) return hr;
+    if (size && SUCCEEDED(hr = IBuffer_QueryInterface(buffer, &IID_IBufferByteAccess, (void **)&access)))
+    {
+        hr = IBufferByteAccess_Buffer(access, &dest);
+        if (SUCCEEDED(hr)) memcpy(dest, data, size);
+        IBufferByteAccess_Release(access);
+    }
+    if (SUCCEEDED(hr)) hr = IBuffer_put_Length(buffer, size);
+    if (SUCCEEDED(hr)) *out = buffer;
+    else IBuffer_Release(buffer);
+    return hr;
+}
 
 struct cryptobuffer_factory
 {
@@ -140,9 +187,19 @@ DEFINE_IINSPECTABLE(cryptobuffer_statics, ICryptographicBufferStatics, struct cr
 static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_Compare(
         ICryptographicBufferStatics *iface, IBuffer *object1, IBuffer *object2, boolean *is_equal)
 {
-    FIXME("iface %p, object1 %p, object2 %p, is_equal %p stub!\n", iface, object1, object2, is_equal);
+    UINT32 length1, length2;
+    BYTE *data1, *data2, different = 0;
+    HRESULT hr;
 
-    return E_NOTIMPL;
+    if (!is_equal) return E_POINTER;
+    *is_equal = FALSE;
+    if (FAILED(hr = crypto_buffer_data(object1, &data1, &length1))) return hr;
+    if (FAILED(hr = crypto_buffer_data(object2, &data2, &length2))) return hr;
+    if (length1 != length2) return S_OK;
+
+    for (UINT32 i = 0; i < length1; i++) different |= data1[i] ^ data2[i];
+    *is_equal = !different;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_GenerateRandom(
@@ -165,17 +222,24 @@ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_GenerateRandomNumber(
 static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_CreateFromByteArray(
         ICryptographicBufferStatics *iface, UINT32 value_size, BYTE *value, IBuffer **buffer)
 {
-    FIXME("iface %p, value_size %u, value %p, buffer %p stub!\n", iface, value_size, value, buffer);
-
-    return E_NOTIMPL;
+    return crypto_buffer_create(value, value_size, buffer);
 }
 
 static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_CopyToByteArray(
         ICryptographicBufferStatics *iface, IBuffer *buffer, UINT32 *value_size, BYTE **value)
 {
-    FIXME("iface %p, buffer %p, value_size %p, value %p stub!\n", iface, buffer, value_size, value);
+    BYTE *data;
+    UINT32 length;
+    HRESULT hr;
 
-    return E_NOTIMPL;
+    if (!value || !value_size) return E_POINTER;
+    *value = NULL;
+    *value_size = 0;
+    if (FAILED(hr = crypto_buffer_data(buffer, &data, &length)) || !length) return hr;
+    if (!(*value = CoTaskMemAlloc(length))) return E_OUTOFMEMORY;
+    memcpy(*value, data, length);
+    *value_size = length;
+    return S_OK;
 }
 
 static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_DecodeFromHexString(
@@ -186,12 +250,44 @@ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_DecodeFromHexString(
     return E_NOTIMPL;
 }
 
+static HRESULT encode_buffer( IBuffer *buffer, DWORD format, HSTRING *value )
+{
+    HSTRING_BUFFER string_buffer;
+    UINT32 length;
+    DWORD chars;
+    BYTE *data;
+    WCHAR *string;
+    HRESULT hr;
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (!buffer) return S_OK;
+    if (FAILED(hr = crypto_buffer_data(buffer, &data, &length)) || !length) return hr;
+    if (!data) return E_FAIL;
+    if (length > (format == CRYPT_STRING_HEXRAW ? (MAXDWORD - 1) / 2 : (MAXDWORD - 1) / 4 * 3))
+        return HRESULT_FROM_WIN32(ERROR_ARITHMETIC_OVERFLOW);
+    format |= CRYPT_STRING_NOCRLF;
+    /* The size query includes the trailing NUL. The HSTRING length excludes it. */
+    if (!CryptBinaryToStringW(data, length, format, NULL, &chars))
+        return HRESULT_FROM_WIN32(GetLastError());
+    if (FAILED(hr = WindowsPreallocateStringBuffer(chars - 1, &string, &string_buffer))) return hr;
+    if (!CryptBinaryToStringW(data, length, format, string, &chars))
+    {
+        hr = HRESULT_FROM_WIN32(GetLastError());
+        WindowsDeleteStringBuffer(string_buffer);
+        return hr;
+    }
+    hr = WindowsPromoteStringBuffer(string_buffer, value);
+    if (FAILED(hr)) WindowsDeleteStringBuffer(string_buffer);
+    return hr;
+}
+
 static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_EncodeToHexString(
         ICryptographicBufferStatics *iface, IBuffer *buffer, HSTRING *value)
 {
-    FIXME("iface %p, buffer %p, value %p stub!\n", iface, buffer, value);
+    TRACE("iface %p, buffer %p, value %p.\n", iface, buffer, value);
 
-    return E_NOTIMPL;
+    return encode_buffer(buffer, CRYPT_STRING_HEXRAW, value);
 }
 
 static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_DecodeFromBase64String(
@@ -205,48 +301,9 @@ static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_DecodeFromBase64String(
 static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_EncodeToBase64String(
         ICryptographicBufferStatics *iface, IBuffer *buffer, HSTRING *value)
 {
-    IBufferByteAccess *buffer_access;
-    HSTRING_BUFFER str_buffer;
-    void *data = NULL;
-    UINT32 length = 0;
-    DWORD ret_length;
-    WCHAR *str;
-    HRESULT hr;
-
     TRACE("iface %p, buffer %p, value %p.\n", iface, buffer, value);
 
-    if (buffer)
-    {
-        IBuffer_get_Length(buffer, &length);
-        if (length)
-        {
-            if (SUCCEEDED(IBuffer_QueryInterface(buffer, &IID_IBufferByteAccess, (void **)&buffer_access)))
-            {
-                IBufferByteAccess_Buffer(buffer_access, (byte **)&data);
-                IBufferByteAccess_Release(buffer_access);
-            }
-        }
-    }
-
-    if (!length)
-        return WindowsCreateString(NULL, 0, value);
-
-    if (!data)
-        return E_FAIL;
-
-    if (!CryptBinaryToStringW(data, length, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, NULL, &ret_length))
-        return E_FAIL;
-
-    if (FAILED(hr = WindowsPreallocateStringBuffer(ret_length, &str, &str_buffer)))
-        return hr;
-
-    if (!CryptBinaryToStringW(data, length, CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, str, &ret_length))
-    {
-        WindowsDeleteStringBuffer(str_buffer);
-        return E_FAIL;
-    }
-
-    return WindowsPromoteStringBuffer(str_buffer, value);
+    return encode_buffer(buffer, CRYPT_STRING_BASE64, value);
 }
 
 static HRESULT STDMETHODCALLTYPE cryptobuffer_statics_ConvertStringToBinary(
@@ -317,6 +374,15 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
     if (!wcscmp(name, RuntimeClass_Windows_Security_Credentials_KeyCredentialManager))
         IActivationFactory_QueryInterface(credentials_activation_factory, &IID_IActivationFactory, (void **)factory);
 
+    if (!wcscmp(name, RuntimeClass_Windows_Security_Cryptography_Core_HashAlgorithmProvider))
+        IActivationFactory_QueryInterface(hash_activation_factory, &IID_IActivationFactory, (void **)factory);
+
+    if (!wcscmp(name, RuntimeClass_Windows_Security_Cryptography_Core_AsymmetricAlgorithmNames))
+        IActivationFactory_QueryInterface(asymmetric_names_activation_factory, &IID_IActivationFactory, (void **)factory);
+
+    if (!wcscmp(name, RuntimeClass_Windows_Security_Cryptography_Core_AsymmetricKeyAlgorithmProvider))
+        IActivationFactory_QueryInterface(asymmetric_provider_activation_factory, &IID_IActivationFactory, (void **)factory);
+
     if (*factory) return S_OK;
-    return CLASS_E_CLASSNOTAVAILABLE;
+    return symmetric_get_factory(name, factory);
 }

@@ -160,6 +160,7 @@ BOOL WINAPI DllMain( HINSTANCE hinst, DWORD reason, LPVOID reserved )
     switch(reason)
     {
     case DLL_PROCESS_ATTACH:
+        init_appcontainer_startup_thread();
         DisableThreadLibraryCalls( hinst );
         return process_attach( hinst );
     case DLL_PROCESS_DETACH:

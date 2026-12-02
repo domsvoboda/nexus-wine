@@ -82,6 +82,7 @@ struct audio_client {
 
     struct list entry;
     char *device_name;
+    HANDLE buffer_event;
 };
 
 extern HRESULT MMDevEnum_Create(REFIID riid, void **ppv);

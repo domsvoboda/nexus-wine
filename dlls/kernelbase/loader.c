@@ -30,6 +30,7 @@
 #include "winternl.h"
 #include "ddk/ntddk.h"
 #include "kernelbase.h"
+#include "appmodel.h"
 #include "wine/list.h"
 #include "wine/asm.h"
 #include "wine/debug.h"
@@ -213,7 +214,7 @@ FARPROC WINAPI DECLSPEC_HOTPATCH DelayLoadFailureHook( LPCSTR name, LPCSTR funct
         ERR( "failed to delay load %s.%u\n", name, LOWORD(function) );
     args[0] = (ULONG_PTR)name;
     args[1] = (ULONG_PTR)function;
-    RaiseException( EXCEPTION_WINE_STUB, EXCEPTION_NONCONTINUABLE, 2, args );
+    RaiseException( ERROR_DELAY_LOAD_FAILED, EXCEPTION_NONCONTINUABLE, 2, args );
     return NULL;
 }
 
@@ -591,9 +592,20 @@ HMODULE WINAPI DECLSPEC_HOTPATCH LoadLibraryExW( LPCWSTR name, HANDLE file, DWOR
  */
 HMODULE WINAPI /* DECLSPEC_HOTPATCH */ LoadPackagedLibrary( LPCWSTR name, DWORD reserved )
 {
-    FIXME( "semi-stub, name %s, reserved %#lx.\n", debugstr_w(name), reserved );
-    SetLastError( APPMODEL_ERROR_NO_PACKAGE );
-    return NULL;
+    const WCHAR *p, *segment;
+
+    TRACE( "name %s, reserved %#lx.\n", debugstr_w(name), reserved );
+    if (!name || !*name || reserved) { SetLastError(ERROR_INVALID_PARAMETER); return NULL; }
+    if (*name == '\\' || *name == '/') { SetLastError(ERROR_INVALID_PARAMETER); return NULL; }
+    for (segment = p = name; ; ++p)
+    {
+        if (*p == ':' || (*p == '.' && p == segment && p[1] == '.' &&
+                (!p[2] || p[2] == '\\' || p[2] == '/')))
+        { SetLastError(ERROR_INVALID_PARAMETER); return NULL; }
+        if (!*p) break;
+        if (*p == '\\' || *p == '/') segment = p + 1;
+    }
+    return load_packaged_dependency(name);
 }
 
 

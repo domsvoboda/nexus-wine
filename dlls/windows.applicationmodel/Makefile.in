@@ -1,8 +1,22 @@
 MODULE  = windows.applicationmodel.dll
-IMPORTS = combase kernelbase ole32 xmllite bcrypt advapi32
+IMPORTS = combase kernelbase ole32 xmllite bcrypt advapi32 user32
 
 SOURCES = \
 	classes.idl \
+	clipboard.c \
+	coreapplication.c \
+	completed_async.c \
+	extended_execution.c \
 	designmode.c \
 	main.c \
-	package.c
+	launcher.c \
+	launcher_private.idl \
+	push_channel.c \
+	package.c \
+	registrations.rc \
+	standard_formats.c \
+	user_activity.c \
+	user_collection.c \
+	user_picker.c \
+	user_watcher.c \
+	user.c

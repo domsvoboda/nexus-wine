@@ -286,6 +286,13 @@ uint32_t FAudio_CreateSourceVoice(
 	LOG_API_ENTER(audio)
 	LOG_FORMAT(audio, pSourceFormat)
 
+	/* A failed mastering-voice creation leaves no default output. */
+	if (!audio->master)
+	{
+		*ppSourceVoice = NULL;
+		return FAUDIO_E_INVALID_CALL;
+	}
+
 	*ppSourceVoice = (FAudioSourceVoice*) audio->pMalloc(sizeof(FAudioVoice));
 	FAudio_zero(*ppSourceVoice, sizeof(FAudioSourceVoice));
 	(*ppSourceVoice)->audio = audio;
@@ -598,6 +605,13 @@ uint32_t FAudio_CreateSubmixVoice(
 	uint32_t i;
 
 	LOG_API_ENTER(audio)
+
+	/* A failed mastering-voice creation leaves no default output. */
+	if (!audio->master)
+	{
+		*ppSubmixVoice = NULL;
+		return FAUDIO_E_INVALID_CALL;
+	}
 
 	*ppSubmixVoice = (FAudioSubmixVoice*) audio->pMalloc(sizeof(FAudioVoice));
 	FAudio_zero(*ppSubmixVoice, sizeof(FAudioSubmixVoice));

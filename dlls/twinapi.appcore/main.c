@@ -43,7 +43,17 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
 
     *factory = NULL;
 
-    if (!wcscmp( buffer, RuntimeClass_Windows_Security_ExchangeActiveSyncProvisioning_EasClientDeviceInformation ))
+    if (!wcscmp( buffer, L"Windows.Devices.Sensors.OrientationSensor" ))
+        IActivationFactory_QueryInterface(full_orientation_sensor_factory, &IID_IActivationFactory, (void **)factory);
+    else if (!wcscmp( buffer, L"Windows.Devices.Sensors.Gyrometer" ))
+        IActivationFactory_QueryInterface(gyrometer_sensor_factory, &IID_IActivationFactory, (void **)factory);
+    else if (!wcscmp( buffer, L"Windows.Devices.Sensors.SimpleOrientationSensor" ))
+        IActivationFactory_QueryInterface( orientation_sensor_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, L"Windows.Devices.Sensors.Accelerometer" ))
+        IActivationFactory_QueryInterface( acceleration_sensor_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, L"Windows.System.MemoryManager" ))
+        IActivationFactory_QueryInterface( memory_manager_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Security_ExchangeActiveSyncProvisioning_EasClientDeviceInformation ))
         IActivationFactory_QueryInterface( client_device_information_factory, &IID_IActivationFactory, (void **)factory );
     else if (!wcscmp( buffer, RuntimeClass_Windows_System_Profile_AnalyticsInfo ))
         IActivationFactory_QueryInterface( analytics_info_factory, &IID_IActivationFactory, (void **)factory );
@@ -51,6 +61,8 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
         IActivationFactory_QueryInterface( advertising_manager_factory, &IID_IActivationFactory, (void **)factory );
     else if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_ApplicationView ))
         IActivationFactory_QueryInterface( application_view_factory, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_ApplicationViewScaling ))
+        IActivationFactory_QueryInterface( application_view_scaling_factory, &IID_IActivationFactory, (void **)factory );
     else if (!wcscmp( buffer, RuntimeClass_Windows_ApplicationModel_DataTransfer_DataTransferManager ))
         IActivationFactory_QueryInterface( data_transfer_manager_statics_factory, &IID_IActivationFactory, (void **)factory );
 

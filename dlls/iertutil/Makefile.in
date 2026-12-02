@@ -1,5 +1,5 @@
 MODULE = iertutil.dll
-IMPORTS = combase
+IMPORTS = combase urlmon oleaut32
 
 SOURCES = \
 	classes.idl \

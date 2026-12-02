@@ -4,5 +4,6 @@ EXTRAIDLFLAGS = -DDO_NO_IMPORTS
 
 SOURCES = \
 	classes.idl \
+	hostnames.c \
 	main.c \
 	network_information.c

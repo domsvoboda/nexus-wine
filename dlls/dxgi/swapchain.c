@@ -376,6 +376,8 @@ static HRESULT STDMETHODCALLTYPE DECLSPEC_HOTPATCH d3d11_swapchain_SetFullscreen
 
     TRACE("iface %p, fullscreen %#x, target %p.\n", iface, fullscreen, target);
 
+    if (fullscreen && swapchain->core_window) return DXGI_ERROR_NOT_CURRENTLY_AVAILABLE;
+
     if (!fullscreen && target)
     {
         WARN("Invalid call.\n");
@@ -685,6 +687,12 @@ static HRESULT STDMETHODCALLTYPE d3d11_swapchain_GetHwnd(IDXGISwapChain4 *iface,
         return DXGI_ERROR_INVALID_CALL;
     }
 
+    if (swapchain->core_window || swapchain->composition_window)
+    {
+        *hwnd = NULL;
+        return DXGI_ERROR_INVALID_CALL;
+    }
+
     *hwnd = d3d11_swapchain_get_hwnd(swapchain);
     return S_OK;
 }
@@ -692,12 +700,12 @@ static HRESULT STDMETHODCALLTYPE d3d11_swapchain_GetHwnd(IDXGISwapChain4 *iface,
 static HRESULT STDMETHODCALLTYPE d3d11_swapchain_GetCoreWindow(IDXGISwapChain4 *iface,
         REFIID iid, void **core_window)
 {
-    FIXME("iface %p, iid %s, core_window %p stub!\n", iface, debugstr_guid(iid), core_window);
+    struct d3d11_swapchain *swapchain = d3d11_swapchain_from_IDXGISwapChain4(iface);
 
-    if (core_window)
-        *core_window = NULL;
-
-    return DXGI_ERROR_INVALID_CALL;
+    if (!iid || !core_window) return DXGI_ERROR_INVALID_CALL;
+    *core_window = NULL;
+    if (!swapchain->core_window) return DXGI_ERROR_INVALID_CALL;
+    return IUnknown_QueryInterface(swapchain->core_window, iid, core_window);
 }
 
 static HRESULT STDMETHODCALLTYPE d3d11_swapchain_Present1(IDXGISwapChain4 *iface,
@@ -751,6 +759,10 @@ static HRESULT STDMETHODCALLTYPE d3d11_swapchain_GetBackgroundColor(IDXGISwapCha
 
 static HRESULT STDMETHODCALLTYPE d3d11_swapchain_SetRotation(IDXGISwapChain4 *iface, DXGI_MODE_ROTATION rotation)
 {
+    struct d3d11_swapchain *swapchain = d3d11_swapchain_from_IDXGISwapChain4(iface);
+
+    if (swapchain->core_window && rotation == DXGI_MODE_ROTATION_IDENTITY)
+        return S_OK;
     FIXME("iface %p, rotation %#x stub!\n", iface, rotation);
 
     return E_NOTIMPL;
@@ -758,6 +770,14 @@ static HRESULT STDMETHODCALLTYPE d3d11_swapchain_SetRotation(IDXGISwapChain4 *if
 
 static HRESULT STDMETHODCALLTYPE d3d11_swapchain_GetRotation(IDXGISwapChain4 *iface, DXGI_MODE_ROTATION *rotation)
 {
+    struct d3d11_swapchain *swapchain = d3d11_swapchain_from_IDXGISwapChain4(iface);
+
+    if (swapchain->core_window)
+    {
+        if (!rotation) return E_INVALIDARG;
+        *rotation = DXGI_MODE_ROTATION_IDENTITY;
+        return S_OK;
+    }
     FIXME("iface %p, rotation %p stub!\n", iface, rotation);
 
     return E_NOTIMPL;
@@ -921,6 +941,8 @@ static void STDMETHODCALLTYPE d3d11_swapchain_wined3d_object_released(void *pare
     struct d3d11_swapchain *swapchain = parent;
 
     wined3d_private_store_cleanup(&swapchain->private_store);
+    if (swapchain->core_window) IUnknown_Release(swapchain->core_window);
+    if (swapchain->composition_window) PostMessageW(swapchain->composition_window, WM_CLOSE, 0, 0);
     free(parent);
 }
 
@@ -1133,6 +1155,7 @@ struct d3d12_swapchain
     IDXGISwapChain4 IDXGISwapChain4_iface;
     LONG refcount;
     struct wined3d_private_store private_store;
+    IUnknown *core_window;
 
     struct wined3d_swapchain_state *state;
     struct wined3d_swapchain_state_parent state_parent;
@@ -2060,6 +2083,7 @@ static void d3d12_swapchain_destroy(struct d3d12_swapchain *swapchain)
         ID3D12CommandQueue_Release(swapchain->command_queue);
 
     wined3d_private_store_cleanup(&swapchain->private_store);
+    if (swapchain->core_window) IUnknown_Release(swapchain->core_window);
 
     if (swapchain->vk_device)
     {
@@ -2399,6 +2423,8 @@ static HRESULT STDMETHODCALLTYPE DECLSPEC_HOTPATCH d3d12_swapchain_SetFullscreen
     HRESULT hr;
 
     TRACE("iface %p, fullscreen %#x, target %p.\n", iface, fullscreen, target);
+
+    if (fullscreen && swapchain->core_window) return DXGI_ERROR_NOT_CURRENTLY_AVAILABLE;
 
     if (!fullscreen && target)
     {
@@ -2759,6 +2785,12 @@ static HRESULT STDMETHODCALLTYPE d3d12_swapchain_GetHwnd(IDXGISwapChain4 *iface,
         return DXGI_ERROR_INVALID_CALL;
     }
 
+    if (swapchain->core_window)
+    {
+        *hwnd = NULL;
+        return DXGI_ERROR_INVALID_CALL;
+    }
+
     *hwnd = swapchain->window;
     return S_OK;
 }
@@ -2766,12 +2798,12 @@ static HRESULT STDMETHODCALLTYPE d3d12_swapchain_GetHwnd(IDXGISwapChain4 *iface,
 static HRESULT STDMETHODCALLTYPE d3d12_swapchain_GetCoreWindow(IDXGISwapChain4 *iface,
         REFIID iid, void **core_window)
 {
-    FIXME("iface %p, iid %s, core_window %p stub!\n", iface, debugstr_guid(iid), core_window);
+    struct d3d12_swapchain *swapchain = d3d12_swapchain_from_IDXGISwapChain4(iface);
 
-    if (core_window)
-        *core_window = NULL;
-
-    return DXGI_ERROR_INVALID_CALL;
+    if (!iid || !core_window) return DXGI_ERROR_INVALID_CALL;
+    *core_window = NULL;
+    if (!swapchain->core_window) return DXGI_ERROR_INVALID_CALL;
+    return IUnknown_QueryInterface(swapchain->core_window, iid, core_window);
 }
 
 static HRESULT STDMETHODCALLTYPE d3d12_swapchain_Present1(IDXGISwapChain4 *iface,
@@ -3432,4 +3464,34 @@ HRESULT d3d12_swapchain_create(IWineDXGIFactory *factory, ID3D12CommandQueue *qu
     *swapchain = (IDXGISwapChain1 *)&object->IDXGISwapChain4_iface;
 
     return S_OK;
+}
+
+/* The CoreWindow association is internal and cannot be replaced through IDXGIObject private data. */
+HRESULT dxgi_swapchain_set_core_window(IDXGISwapChain1 *iface, IUnknown *window)
+{
+    IDXGISwapChain4 *swapchain = (IDXGISwapChain4 *)iface;
+    if (swapchain->lpVtbl == &d3d11_swapchain_vtbl)
+        d3d11_swapchain_from_IDXGISwapChain4(swapchain)->core_window = window;
+    else if (swapchain->lpVtbl == &d3d12_swapchain_vtbl)
+        d3d12_swapchain_from_IDXGISwapChain4(swapchain)->core_window = window;
+    else return E_NOINTERFACE;
+    IUnknown_AddRef(window);
+    return S_OK;
+}
+
+HRESULT dxgi_swapchain_set_composition_window(IDXGISwapChain1 *iface, HWND window)
+{
+    IDXGISwapChain4 *swapchain = (IDXGISwapChain4 *)iface;
+    if (swapchain->lpVtbl != &d3d11_swapchain_vtbl) return E_NOINTERFACE;
+    d3d11_swapchain_from_IDXGISwapChain4(swapchain)->composition_window = window;
+    return S_OK;
+}
+HRESULT WINAPI __wine_dxgi_composition_window(IDXGISwapChain1 *iface, HWND *window)
+{
+    IDXGISwapChain4 *swapchain = (IDXGISwapChain4 *)iface;
+    if (!iface || !window) return E_INVALIDARG;
+    *window = NULL;
+    if (swapchain->lpVtbl != &d3d11_swapchain_vtbl) return E_NOINTERFACE;
+    *window = d3d11_swapchain_from_IDXGISwapChain4(swapchain)->composition_window;
+    return *window ? S_OK : E_INVALIDARG;
 }

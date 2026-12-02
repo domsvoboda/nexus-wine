@@ -26,6 +26,13 @@
 #define COBJMACROS
 #include "winstring.h"
 #include "activation.h"
+#define WIDL_using_Wine_Globalization
+#include "fonts_private.h"
+#include "numberformat_private.h"
+extern IActivationFactory *decimal_formatter_factory;
+extern IActivationFactory *calendar_identifiers_factory;
+extern IActivationFactory *calendar_factory;
+extern IActivationFactory *language_font_group_factory;
 
 #define WIDL_using_Windows_Foundation
 #define WIDL_using_Windows_Foundation_Collections
@@ -81,3 +88,8 @@ extern IActivationFactory *geographic_region_factory;
     DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from_##iface_type, iface_type##_iface, &impl->base_iface )
 #define DEFINE_IINSPECTABLE_OUTER( pfx, iface_type, impl_type, outer_iface )                       \
     DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from_##iface_type, iface_type##_iface, impl->outer_iface )
+
+#define WIDL_using_Windows_Globalization_DateTimeFormatting
+#include "windows.globalization.datetimeformatting.h"
+extern IActivationFactory *datetime_formatter_factory;
+extern HRESULT hstring_vector_create(HSTRING *values, SIZE_T count, IVectorView_HSTRING **out);
