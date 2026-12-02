@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "base": "4c5e47d409a8012da3c678f09650acef4a7a27a1",
-  "xgameruntime": "c3155f9ce5c114f3abb432aba6fbbc8c051d1a13",
+  "xgameruntime": "2fd9454ed5af29d88ef0bc73ae75c01af7985642",
   "files": {
     "nexus/tests/gameinput-callback.c": "dcaf7fefa68fd0bd08c24d439d0c1ac2f39c6601b03c1cc0db49b1432c1fb84c",
     "dlls/gameinput/gameinput.c": "0b87b47b1ff5dadd4c79704f87f392bc5b4dfe78901450499931c8608546096c",
