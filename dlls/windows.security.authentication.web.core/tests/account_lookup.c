@@ -22,8 +22,18 @@ static int32_t NEXUS_AUTH_CALL validate(const NexusAuthContextV1 *context, uint6
     if (entered) { SetEvent(entered); WaitForSingleObject(resume,5000); }
     return validation;
 }
+static int32_t NEXUS_AUTH_CALL resolve(const NexusAuthContextV1 *context, uint64_t correlation,
+        NexusAuthBindingV1 *binding)
+{
+    return E_UNEXPECTED; /* The fixture only validates cached bindings. */
+}
 HRESULT web_auth_open_runtime(struct web_auth_runtime *runtime)
-{ memset(runtime,0,sizeof(*runtime)); runtime->validate_user_only=validate; return S_OK; }
+{
+    memset(runtime,0,sizeof(*runtime));
+    runtime->resolve_user_only=resolve;
+    runtime->validate_user_only=validate;
+    return S_OK;
+}
 void web_auth_close_runtime(struct web_auth_runtime *runtime) { memset(runtime,0,sizeof(*runtime)); }
 static HSTRING hs(const WCHAR *text) { HSTRING out; WindowsCreateString(text,lstrlenW(text),&out); return out; }
 static int lookup(HSTRING id, IWebAccount *expected, HRESULT expected_error, BOOL cancel)

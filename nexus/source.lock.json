@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "base": "4c5e47d409a8012da3c678f09650acef4a7a27a1",
-  "xgameruntime": "f1b3a82592da8be7d22465b6b482b8856b4e4c08",
+  "xgameruntime": "4435f16054fdafec26a5c6eaa9069cef326026ba",
   "files": {
     "nexus/tests/gameinput-callback.c": "dcaf7fefa68fd0bd08c24d439d0c1ac2f39c6601b03c1cc0db49b1432c1fb84c",
     "dlls/gameinput/gameinput.c": "0b87b47b1ff5dadd4c79704f87f392bc5b4dfe78901450499931c8608546096c",
@@ -176,14 +176,14 @@
     "dlls/wintypes/datareader.c": "dc9546fc50ac3a24991ca2debf40642d7fda5a5c0be33098c2e55b69c5b96130",
     "dlls/gamingtcui/Makefile.in": "778744828f289a4b7120de424c0482b3a11565e3a9c6704803b5b1b70489a74d",
     "dlls/gamingtcui/gamingtcui.spec": "931b9369575f521edb990c6cae96b5a6f64c0664cf04952d82be6feaf132b074",
-    "dlls/windows.applicationmodel/tests/user.c": "1d69f7f9cb95b5eba072b1b5bc44b6381ac8067a94c8ca9c57c4c063d67e29fc",
+    "dlls/windows.applicationmodel/tests/user.c": "a64dee60b56af13a5bce81bf1aca4409f6a29783df2a36261eb2f660dbdf6b97",
     "dlls/windows.applicationmodel/user.c": "a021f74624dea137714ce0760821b71d71197f2a9abd8279a9f6c1f347588443",
     "dlls/windows.networking/Makefile.in": "d35aaaf8d8f10fa4baf4e7a692d6bb002ace3b622aba44af45c55bb4668596d0",
     "dlls/windows.networking/main.c": "6e2e6f2aba22e9f4d2a3b0de0ae5223d640fdeadc3a17fab3671991541406332",
     "dlls/windows.security.authentication.web.core/account_lookup.c": "b50fb8ba889c4daac198d8198e6f08b7422f5e27d8cf576319a181a65591cfc4",
     "dlls/windows.security.authentication.web.core/private.h": "9c5e1864aa509e3a7ecd981862e2fed71264bcdbff1ceda8897b74ecd16d9911",
     "dlls/windows.security.authentication.web.core/snapshot.c": "9554e1c43424d5231a89cb9ab4e0dd72e896504c2a6c5efa9efa3bc5b87804f4",
-    "dlls/windows.security.authentication.web.core/tests/account_lookup.c": "2c39403e84cdf31f06c262b8cd2be81973c5441f4fd4c233eb819c3fb89d32eb",
+    "dlls/windows.security.authentication.web.core/tests/account_lookup.c": "296a94d5224bc5477a403041b87198297a9aa6bc5ee0bd20501d45462a796688",
     "dlls/windows.security.authentication.web.core/tests/request.c": "633c35807e8b187e20f8bdd48192b481369145c564961cdd3a3b2f894cafe9d8",
     "dlls/windows.security.authentication.web.core/token_async.c": "51d9b863c4cd717e4d3a28af70b9f096165ce6fb8e2f97384f2fb822fb2d6ba4",
     "dlls/windows.security.authentication.web.core/windows.security.authentication.web.core.spec": "77d5e47c90727a22301d3a1dbb6c49071209a5d5023027419bfece8f8f1d51a4",
@@ -222,7 +222,7 @@
     "dlls/mfplat/main.c": "f33285839680567a302dc863988dd276e6a41ae3d191e64fce009eb5c6afc34a",
     "dlls/windows.storage.applicationdata/settings.c": "b190dc481424dd327f8afbe4b2ab84cf8fa1ce8463b959acfe63eb7ab058f80d",
     "dlls/wintypes/buffer.c": "e0ecc324dc0d1e783688972a6b8ea60104aa8955d897e7a3a273221c9adea6d2",
-    "dlls/windows.security.authentication.web.core/runtime.c": "0f63b64108d5ae68e8d6797fc8ee2129c2614dff07ca9f7f4b2297e994d882b7",
+    "dlls/windows.security.authentication.web.core/runtime.c": "436a6fc6d0b2910d57c839954a4f30311fc9111b1cf0846565a0a368bcde4107",
     "dlls/windows.globalization/classes.idl": "03a50f4e6b60b3a62ef1bb556ab8e03367e7d669c675792f479b4c47be3947a9",
     "dlls/windows.globalization/private.h": "66de3b509af605355e64e663c9fc205f0c7d6b4f67378710ffee3e940fd97dad",
     "dlls/windows.globalization/tests/globalization.c": "51011b5697b2633fbfd68543b5b00e598a19535b93a5d640ba17e4ac394ad79f",
@@ -234,6 +234,7 @@
     "dlls/windows.storage/pickers.c": "bc461223545e54770e190d3262e270c9f2b2de54c72347e321373d841df02be2",
     "dlls/windows.storage/vector.c": "6e2d5b198aec0f6f1c871111d4cd5c63ea36b5898e9384bac1fd2e788897257e",
     "include/microsoft.ui.idl": "3bda2e640e81f8e97ceb1b4b9a4abe19a2347491aff6b18a34b02f1d873a7403",
-    "include/microsoft.windows.storage.pickers.idl": "efb17fc650a4a4450a695a70415755743e07b27e7d1e72ea0d459b29f467715b"
+    "include/microsoft.windows.storage.pickers.idl": "efb17fc650a4a4450a695a70415755743e07b27e7d1e72ea0d459b29f467715b",
+    "dlls/windows.security.authentication.web.core/binding.c": "ed466453242d7a9741aeb21f0d07cf2527ce62ba478e4d7eca140ac4302b9edd"
   }
 }
