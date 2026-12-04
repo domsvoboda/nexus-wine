@@ -42,6 +42,11 @@
 #define WIDL_using_Windows_Media_Transcoding
 #include "windows.media.transcoding.h"
 
+#define WIDL_using_Windows_Media_Audio
+#include "spatial_audio.h"
+
+extern IActivationFactory *spatial_audio_configuration_factory;
+extern IActivationFactory *spatial_audio_subtype_factory;
 extern IActivationFactory *captions_factory;
 extern IActivationFactory *media_transcoder_factory;
 

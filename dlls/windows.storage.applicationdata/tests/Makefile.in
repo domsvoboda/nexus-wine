@@ -2,4 +2,5 @@ TESTDLL = windows.storage.applicationdata.dll
 IMPORTS = combase
 
 SOURCES = \
-	data.c
+	data.c \
+	roaming.c

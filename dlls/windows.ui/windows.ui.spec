@@ -5,3 +5,11 @@
 @ stdcall -private DllUnregisterServer()
 @ stub CreateControlInput
 @ stub CreateControlInputEx
+@ stdcall __wine_create_core_window(ptr)
+@ stdcall __wine_shutdown_core_window(ptr ptr)
+@ stdcall __wine_detach_core_window(ptr)
+@ stdcall __wine_set_core_window_min_size(ptr ptr)
+@ stdcall __wine_resize_core_window(ptr ptr ptr)
+@ stdcall __wine_core_window_titlebar(ptr ptr ptr)
+@ stdcall __wine_core_window_suppress_overlays(ptr ptr long)
+@ stdcall __wine_core_window_fullscreen(ptr long ptr)

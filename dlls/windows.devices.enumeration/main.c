@@ -120,6 +120,8 @@ struct device_watcher
     struct weak_reference_source weak_reference_source;
 
     struct list added_handlers;
+    struct list updated_handlers;
+    struct list removed_handlers;
     struct list enumerated_handlers;
     struct list stopped_handlers;
     IUnknown *query_params;
@@ -179,6 +181,8 @@ static ULONG WINAPI device_watcher_Release( IDeviceWatcher *iface )
     if (!ref)
     {
         typed_event_handlers_clear( &impl->added_handlers );
+        typed_event_handlers_clear( &impl->updated_handlers );
+        typed_event_handlers_clear( &impl->removed_handlers );
         typed_event_handlers_clear( &impl->enumerated_handlers );
         typed_event_handlers_clear( &impl->stopped_handlers );
         IUnknown_Release( impl->query_params );
@@ -227,27 +231,27 @@ static HRESULT WINAPI device_watcher_remove_Added( IDeviceWatcher *iface, EventR
 static HRESULT WINAPI device_watcher_add_Updated( IDeviceWatcher *iface, ITypedEventHandler_DeviceWatcher_DeviceInformationUpdate *handler,
                                                   EventRegistrationToken *token )
 {
-    FIXME( "iface %p, handler %p, token %p stub!\n", iface, handler, token );
-    return S_OK;
+    struct device_watcher *impl = impl_from_IDeviceWatcher( iface );
+    return typed_event_handlers_append( &impl->updated_handlers, (ITypedEventHandler_IInspectable_IInspectable *)handler, token );
 }
 
 static HRESULT WINAPI device_watcher_remove_Updated( IDeviceWatcher *iface, EventRegistrationToken token )
 {
-    FIXME( "iface %p, token %#I64x stub!\n", iface, token.value );
-    return E_NOTIMPL;
+    struct device_watcher *impl = impl_from_IDeviceWatcher( iface );
+    return typed_event_handlers_remove( &impl->updated_handlers, &token );
 }
 
 static HRESULT WINAPI device_watcher_add_Removed( IDeviceWatcher *iface, ITypedEventHandler_DeviceWatcher_DeviceInformationUpdate *handler,
                                                   EventRegistrationToken *token )
 {
-    FIXME( "iface %p, handler %p, token %p stub!\n", iface, handler, token );
-    return E_NOTIMPL;
+    struct device_watcher *impl = impl_from_IDeviceWatcher( iface );
+    return typed_event_handlers_append( &impl->removed_handlers, (ITypedEventHandler_IInspectable_IInspectable *)handler, token );
 }
 
 static HRESULT WINAPI device_watcher_remove_Removed( IDeviceWatcher *iface, EventRegistrationToken token )
 {
-    FIXME( "iface %p, token %#I64x stub!\n", iface, token.value );
-    return E_NOTIMPL;
+    struct device_watcher *impl = impl_from_IDeviceWatcher( iface );
+    return typed_event_handlers_remove( &impl->removed_handlers, &token );
 }
 
 static HRESULT WINAPI device_watcher_add_EnumerationCompleted( IDeviceWatcher *iface, ITypedEventHandler_DeviceWatcher_IInspectable *handler,
@@ -359,6 +363,16 @@ static void WINAPI device_object_query_callback( HDEVQUERY query, void *data,
             break;
         typed_event_handlers_notify( &watcher->added_handlers, (IInspectable *)iface, (IInspectable *)info );
         IDeviceInformation_Release( info );
+        break;
+    }
+    case DevQueryResultUpdate:
+    case DevQueryResultRemove:
+    {
+        IDeviceInformationUpdate *update;
+        if (FAILED(hr = device_information_update_create( &action_data->Data.DeviceObject, &update ))) break;
+        typed_event_handlers_notify( action_data->Action == DevQueryResultUpdate ? &watcher->updated_handlers : &watcher->removed_handlers,
+                                     (IInspectable *)iface, (IInspectable *)update );
+        IDeviceInformationUpdate_Release( update );
         break;
     }
     default:
@@ -488,32 +502,13 @@ static HRESULT devpropcompkeys_init( DEVPROPCOMPKEY **keys, ULONG *keys_len, con
     return S_OK;
 }
 
-static HRESULT count_iterable( IIterable_HSTRING *iterable, ULONG *count )
+static HRESULT devpropcompkeys_append_names( DEVPROPCOMPKEY **ret_keys, ULONG *ret_keys_len, IIterable_HSTRING *names_iterable )
 {
-    IIterator_HSTRING *iter;
-    boolean valid;
-    HRESULT hr;
-
-    if (FAILED(hr = IIterable_HSTRING_First( iterable, &iter ))) return hr;
-    for (hr = IIterator_HSTRING_get_HasCurrent( iter, &valid ); SUCCEEDED(hr) && valid; hr = IIterator_HSTRING_MoveNext( iter, &valid ))
-        *count += 1;
-    IIterator_HSTRING_Release( iter );
-
-    return hr;
-}
-
-static HRESULT WINAPI devpropcompkeys_append_names( DEVPROPCOMPKEY **ret_keys, ULONG *ret_keys_len, IIterable_HSTRING *names_iterable )
-{
-    ULONG count = 0, keys_len = *ret_keys_len;
+    ULONG keys_len = *ret_keys_len, capacity = keys_len;
+    DEVPROPCOMPKEY *keys = *ret_keys;
     IIterator_HSTRING *names;
-    DEVPROPCOMPKEY *keys;
     boolean valid;
     HRESULT hr;
-
-    if (FAILED(hr = count_iterable( names_iterable, &count ))) return hr;
-    if (!(keys = realloc( *ret_keys, (keys_len + count) * sizeof( *keys ) ))) return E_OUTOFMEMORY;
-    *ret_keys = NULL;
-    *ret_keys_len = 0;
 
     if (FAILED(hr = IIterable_HSTRING_First( names_iterable, &names ))) return hr;
     for (hr = IIterator_HSTRING_get_HasCurrent( names, &valid ); SUCCEEDED( hr ) && valid; hr = IIterator_HSTRING_MoveNext( names, &valid ))
@@ -531,22 +526,34 @@ static HRESULT WINAPI devpropcompkeys_append_names( DEVPROPCOMPKEY **ret_keys, U
         WindowsDeleteString( name );
         if (FAILED(hr)) break;
         /* DevGetObjects(Ex) will not de-duplicate properties, so we need to do it ourselves. */
-        if (!devpropcompkey_buf_find_devpropkey( keys, keys_len, key.Key ))
-            keys[keys_len++] = key;
+        if (devpropcompkey_buf_find_devpropkey( keys, keys_len, key.Key )) continue;
+        if (keys_len == capacity)
+        {
+            DEVPROPCOMPKEY *grown;
+
+            if (capacity > min( ULONG_MAX, SIZE_MAX / sizeof(*keys) ) / 2)
+            {
+                hr = E_OUTOFMEMORY;
+                break;
+            }
+            capacity = capacity ? capacity * 2 : 8;
+            if (!(grown = realloc( keys, capacity * sizeof(*keys) )))
+            {
+                hr = E_OUTOFMEMORY;
+                break;
+            }
+            keys = grown;
+        }
+        keys[keys_len++] = key;
     }
 
     IIterator_HSTRING_Release( names );
-    if (SUCCEEDED(hr))
-    {
-        *ret_keys_len = keys_len;
-        *ret_keys = keys;
-    }
-    else
-        free( keys );
+    *ret_keys_len = keys_len;
+    *ret_keys = keys;
     return hr;
 }
 
-static HRESULT device_watcher_create( HSTRING filter, IIterable_HSTRING *additional_props, DeviceInformationKind kind, IDeviceWatcher **out )
+static DEV_OBJECT_TYPE device_kind_to_object_type( DeviceInformationKind kind )
 {
     static const DEV_OBJECT_TYPE kind_type[] = {
         DevObjectTypeUnknown,
@@ -559,11 +566,17 @@ static HRESULT device_watcher_create( HSTRING filter, IIterable_HSTRING *additio
         DevObjectTypeAEPService,
         DevObjectTypeDevicePanel,
     };
+
+    return (unsigned int)kind < ARRAY_SIZE(kind_type) ? kind_type[kind] : DevObjectTypeUnknown;
+}
+
+static HRESULT device_watcher_create( HSTRING filter, IIterable_HSTRING *additional_props, DeviceInformationKind kind, IDeviceWatcher **out )
+{
     const DEVPROPCOMPKEY device_iface_default_props[] = {
         { DEVPKEY_DeviceInterface_Enabled, DEVPROP_STORE_SYSTEM, NULL },
         { DEVPKEY_Device_InstanceId, DEVPROP_STORE_SYSTEM, NULL },
     };
-    DEV_OBJECT_TYPE type = DevObjectTypeUnknown;
+    DEV_OBJECT_TYPE type = device_kind_to_object_type( kind );
     DEVPROPCOMPKEY *prop_keys = NULL;
     struct aqs_expr *expr = NULL;
     struct device_watcher *impl;
@@ -581,19 +594,16 @@ static HRESULT device_watcher_create( HSTRING filter, IIterable_HSTRING *additio
     /* If the filter string is all whitespaces, we return E_INVALIDARG in IDeviceWatcher_Start, not here. */
     if (FAILED(hr = aqs_parse_query( WindowsGetStringRawBuffer( filter, NULL ), &expr, &impl->aqs_all_whitespace )) && !impl->aqs_all_whitespace) goto failed;
 
-    if (kind < ARRAY_SIZE( kind_type ))
-    {
-        type = kind_type[kind];
-        if (kind == DeviceInformationKind_DeviceInterface)
-            if (FAILED(hr = devpropcompkeys_init( &prop_keys, &prop_keys_len, device_iface_default_props, ARRAY_SIZE( device_iface_default_props ) )))
-                goto failed;
-    }
-    else FIXME( "Unknown DeviceInformationKind value: %u\n", kind );
+    if (kind == DeviceInformationKind_DeviceInterface &&
+        FAILED(hr = devpropcompkeys_init( &prop_keys, &prop_keys_len, device_iface_default_props,
+                                        ARRAY_SIZE(device_iface_default_props) ))) goto failed;
 
     if (additional_props && FAILED(hr = devpropcompkeys_append_names( &prop_keys, &prop_keys_len, additional_props ))) goto failed;
     if (FAILED(hr = devquery_params_create( type, expr, prop_keys, prop_keys_len, &impl->query_params ))) goto failed;
 
     list_init( &impl->added_handlers );
+    list_init( &impl->updated_handlers );
+    list_init( &impl->removed_handlers );
     list_init( &impl->enumerated_handlers );
     list_init( &impl->stopped_handlers );
 
@@ -801,9 +811,8 @@ static HRESULT WINAPI device_statics_FindAllAsyncAqsFilter( IDeviceInformationSt
     return IDeviceInformationStatics_FindAllAsyncAqsFilterAndAdditionalProperties( iface, filter, NULL, op );
 }
 
-static HRESULT WINAPI device_statics_FindAllAsyncAqsFilterAndAdditionalProperties( IDeviceInformationStatics *iface, HSTRING filter,
-                                                                                   IIterable_HSTRING *additional_properties,
-                                                                                   IAsyncOperation_DeviceInformationCollection **op )
+static HRESULT device_find_all( IUnknown *invoker, HSTRING filter, IIterable_HSTRING *additional_properties,
+                                 DEV_OBJECT_TYPE type, IAsyncOperation_DeviceInformationCollection **op )
 {
     const DEVPROPCOMPKEY device_iface_default_props[] = {
         { DEVPKEY_DeviceInterface_Enabled, DEVPROP_STORE_SYSTEM, NULL },
@@ -815,14 +824,17 @@ static HRESULT WINAPI device_statics_FindAllAsyncAqsFilterAndAdditionalPropertie
     IUnknown *params;
     HRESULT hr;
 
-    TRACE( "iface %p, aqs %s, additional_properties %p, op %p\n", iface, debugstr_hstring(filter), additional_properties, op );
+    if (!op) return E_POINTER;
+    *op = NULL;
 
-    if (FAILED(hr = devpropcompkeys_init( &prop_keys, &prop_keys_len, device_iface_default_props, ARRAY_SIZE( device_iface_default_props ) ))) goto failed;
+    if (type == DevObjectTypeDeviceInterfaceDisplay &&
+        FAILED(hr = devpropcompkeys_init( &prop_keys, &prop_keys_len, device_iface_default_props,
+                                        ARRAY_SIZE(device_iface_default_props) ))) goto failed;
     if (additional_properties && FAILED(hr = devpropcompkeys_append_names( &prop_keys, &prop_keys_len, additional_properties ))) goto failed;
     if (FAILED(hr = aqs_parse_query(WindowsGetStringRawBuffer( filter, NULL ), &expr, NULL ))) goto failed;
-    if (FAILED(hr = devquery_params_create( DevObjectTypeDeviceInterfaceDisplay, expr, prop_keys, prop_keys_len, &params ))) goto failed;
+    if (FAILED(hr = devquery_params_create( type, expr, prop_keys, prop_keys_len, &params ))) goto failed;
 
-    hr = async_operation_inspectable_create( &IID_IAsyncOperation_DeviceInformationCollection, (IUnknown *)iface, params, find_all_async,
+    hr = async_operation_inspectable_create( &IID_IAsyncOperation_DeviceInformationCollection, invoker, params, find_all_async,
                                              (IAsyncOperation_IInspectable **)op );
     IUnknown_Release( params );
     return hr;
@@ -833,16 +845,50 @@ failed:
     return hr;
 }
 
+static HRESULT WINAPI device_statics_FindAllAsyncAqsFilterAndAdditionalProperties( IDeviceInformationStatics *iface, HSTRING filter,
+                                                                                   IIterable_HSTRING *additional_properties,
+                                                                                   IAsyncOperation_DeviceInformationCollection **op )
+{
+    TRACE( "iface %p, aqs %s, additional_properties %p, op %p\n", iface, debugstr_hstring(filter), additional_properties, op );
+    return device_find_all( (IUnknown *)iface, filter, additional_properties, DevObjectTypeDeviceInterfaceDisplay, op );
+}
+
 static HRESULT WINAPI device_statics_CreateWatcher( IDeviceInformationStatics *iface, IDeviceWatcher **watcher )
 {
     TRACE( "iface %p, watcher %p\n", iface, watcher );
     return IDeviceInformationStatics_CreateWatcherAqsFilterAndAdditionalProperties( iface, NULL, NULL, watcher );
 }
 
+static HRESULT device_class_filter(DeviceClass class, HSTRING *filter)
+{
+    static const WCHAR render[] = L"System.Devices.InterfaceClassGuid := {e6327cad-dcec-4949-ae8a-991e976a79d2}";
+    static const WCHAR capture[] = L"System.Devices.InterfaceClassGuid := {2eef81be-33fa-4800-9670-1cd474972c3f}";
+    if (!filter) return E_POINTER;
+    *filter = NULL;
+    switch (class)
+    {
+        case DeviceClass_All: return S_OK;
+        case DeviceClass_AudioRender: return WindowsCreateString(render, ARRAY_SIZE(render) - 1, filter);
+        case DeviceClass_AudioCapture: return WindowsCreateString(capture, ARRAY_SIZE(capture) - 1, filter);
+        case DeviceClass_PortableStorageDevice:
+        case DeviceClass_VideoCapture:
+        case DeviceClass_ImageScanner:
+        case DeviceClass_Location: return E_NOTIMPL;
+        default: return E_INVALIDARG;
+    }
+}
+
 static HRESULT WINAPI device_statics_CreateWatcherDeviceClass( IDeviceInformationStatics *iface, DeviceClass class, IDeviceWatcher **watcher )
 {
-    FIXME( "iface %p, class %d, watcher %p stub!\n", iface, class, watcher );
-    return E_NOTIMPL;
+    HSTRING filter;
+    HRESULT hr;
+    TRACE( "iface %p, class %d, watcher %p.\n", iface, class, watcher );
+    if (!watcher) return E_POINTER;
+    *watcher = NULL;
+    if (FAILED(hr = device_class_filter(class, &filter))) return hr;
+    hr = IDeviceInformationStatics_CreateWatcherAqsFilterAndAdditionalProperties(iface, filter, NULL, watcher);
+    WindowsDeleteString(filter);
+    return hr;
 }
 
 static HRESULT WINAPI device_statics_CreateWatcherAqsFilter( IDeviceInformationStatics *iface, HSTRING filter, IDeviceWatcher **watcher )
@@ -885,8 +931,8 @@ DEFINE_IINSPECTABLE( device_statics2, IDeviceInformationStatics2, struct device_
 static HRESULT WINAPI device_statics2_GetAqsFilterFromDeviceClass( IDeviceInformationStatics2 *iface, DeviceClass device_class,
                                                                    HSTRING *filter )
 {
-    FIXME( "iface %p, device_class %u, filter %p stub!\n", iface, device_class, filter );
-    return E_NOTIMPL;
+    TRACE( "iface %p, device_class %u, filter %p.\n", iface, device_class, filter );
+    return device_class_filter(device_class, filter);
 }
 
 static HRESULT WINAPI device_statics2_CreateFromIdAsync( IDeviceInformationStatics2 *iface, HSTRING device_id,
@@ -945,9 +991,15 @@ static HRESULT WINAPI device_statics2_FindAllAsync( IDeviceInformationStatics2 *
                                                     IIterable_HSTRING *additional_properties, DeviceInformationKind kind,
                                                     IAsyncOperation_DeviceInformationCollection **async_operation )
 {
-    FIXME( "iface %p, filter %s, additional_properties %p, kind %u, async_operation %p stub!\n",
-            iface, debugstr_hstring( filter ), additional_properties, kind, async_operation );
-    return E_NOTIMPL;
+    DEV_OBJECT_TYPE type = device_kind_to_object_type( kind );
+
+    TRACE( "iface %p, filter %s, additional_properties %p, kind %u, async_operation %p.\n",
+           iface, debugstr_hstring(filter), additional_properties, kind, async_operation );
+    if (!async_operation) return E_POINTER;
+    *async_operation = NULL;
+    if (type == DevObjectTypeUnknown) return E_INVALIDARG;
+
+    return device_find_all( (IUnknown *)iface, filter, additional_properties, type, async_operation );
 }
 
 static const char *debugstr_DeviceInformationKind( DeviceInformationKind kind )
@@ -1006,6 +1058,90 @@ HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
     return CLASS_E_CLASSNOTAVAILABLE;
 }
 
+/* PnP object activation; methods report unsupported operations until implemented. */
+static const GUID pnp_statics_iid = {0xb3c32a3d,0xd168,0x4660,{0xbb,0xf3,0xa7,0x33,0xb1,0x4b,0x6e,0x01}};
+struct pnp_statics;
+struct pnp_vtbl { IInspectableVtbl inspectable; HRESULT (WINAPI *create)(struct pnp_statics *, INT32, HSTRING, IInspectable *, IInspectable **); HRESULT (WINAPI *find)(struct pnp_statics *, INT32, IInspectable *, IInspectable **); HRESULT (WINAPI *find_filter)(struct pnp_statics *, INT32, IInspectable *, HSTRING, IInspectable **); HRESULT (WINAPI *watch)(struct pnp_statics *, INT32, IInspectable *, IInspectable **); HRESULT (WINAPI *watch_filter)(struct pnp_statics *, INT32, IInspectable *, HSTRING, IInspectable **); };
+struct pnp_statics { const struct pnp_vtbl *lpVtbl; };
+struct pnp_factory { IActivationFactory activation; struct pnp_statics statics; };
+static struct pnp_factory pnp;
+static HRESULT WINAPI pnp_query(IActivationFactory *iface, REFIID iid, void **out)
+{ if (!out) return E_POINTER; *out = NULL; if (IsEqualGUID(iid, &IID_IUnknown) || IsEqualGUID(iid, &IID_IInspectable) || IsEqualGUID(iid, &IID_IActivationFactory)) *out = &pnp.activation; else if (IsEqualGUID(iid, &pnp_statics_iid)) *out = &pnp.statics; else return E_NOINTERFACE; return S_OK; }
+static ULONG WINAPI pnp_ref(IActivationFactory *iface) { return 2; }
+static HRESULT WINAPI pnp_iids(IActivationFactory *iface, ULONG *count, IID **iids) { if (!count || !iids) return E_POINTER; *count = 0; *iids = NULL; return E_NOTIMPL; }
+static HRESULT WINAPI pnp_name(IActivationFactory *iface, HSTRING *out) { static const WCHAR name[] = L"Windows.Devices.Enumeration.Pnp.PnpObject"; if (!out) return E_POINTER; return WindowsCreateString(name, ARRAY_SIZE(name)-1, out); }
+static HRESULT WINAPI pnp_trust(IActivationFactory *iface, TrustLevel *out) { if (!out) return E_POINTER; *out = BaseTrust; return S_OK; }
+static HRESULT WINAPI pnp_activate(IActivationFactory *iface, IInspectable **out) { if (!out) return E_POINTER; *out = NULL; return E_NOTIMPL; }
+static const IActivationFactoryVtbl pnp_activation_vtbl = {pnp_query, pnp_ref, pnp_ref, pnp_iids, pnp_name, pnp_trust, pnp_activate};
+static HRESULT WINAPI pnp_statics_query(IInspectable *iface, REFIID iid, void **out) { return pnp_query(&pnp.activation, iid, out); }
+static ULONG WINAPI pnp_statics_ref(IInspectable *iface) { return 2; }
+static HRESULT WINAPI pnp_statics_iids(IInspectable *iface, ULONG *count, IID **iids) { return pnp_iids(&pnp.activation, count, iids); }
+static HRESULT WINAPI pnp_statics_name(IInspectable *iface, HSTRING *out) { return pnp_name(&pnp.activation, out); }
+static HRESULT WINAPI pnp_statics_trust(IInspectable *iface, TrustLevel *out) { return pnp_trust(&pnp.activation, out); }
+static HRESULT WINAPI pnp_create(struct pnp_statics *iface, INT32 type, HSTRING id, IInspectable *props, IInspectable **out) { FIXME("create type %d\n", type); if (out) *out = NULL; return E_NOTIMPL; }
+static const GUID pnp_object_iid = {0x95c66258,0x733b,0x4a8f,{0x93,0xa3,0xdb,0x07,0x8a,0xc8,0x70,0xc1}};
+static const GUID pnp_async_iid = {0xf383c2cc,0xf326,0x5bbe,{0x95,0xd1,0xcb,0xc2,0x47,0x14,0xef,0x86}};
+static const GUID pnp_view_iid = {0xcce5a798,0xd269,0x5fce,{0x99,0xce,0xef,0x0a,0xe3,0xcd,0x05,0x69}};
+static const GUID pnp_iterable_iid = {0x30b50092,0x36ee,0x53ff,{0x94,0x50,0x02,0x90,0x04,0x43,0x6c,0x60}};
+static const GUID pnp_iterator_iid = {0x6bb6d2f1,0xb5fb,0x57f0,{0x82,0x51,0xf2,0x0c,0xde,0x5a,0x68,0x71}};
+static const GUID pnp_vector_iid = {0x51ded63f,0xe60f,0x5205,{0xb7,0x78,0x68,0x0d,0x5e,0x39,0xb5,0xfc}};
+struct pnp_object { IInspectable iface; LONG ref; IDeviceInformation *info; INT32 type; };
+struct pnp_object_vtbl { IInspectableVtbl inspectable; HRESULT (WINAPI *type)(IInspectable *, INT32 *); HRESULT (WINAPI *id)(IInspectable *, HSTRING *); HRESULT (WINAPI *properties)(IInspectable *, IMapView_HSTRING_IInspectable **); HRESULT (WINAPI *update)(IInspectable *, IInspectable *); };
+static struct pnp_object *pnp_from_object(IInspectable *iface) { return CONTAINING_RECORD(iface, struct pnp_object, iface); }
+static HRESULT WINAPI pnp_object_query(IInspectable *iface, REFIID iid, void **out)
+{ if (!out) return E_POINTER; *out = NULL; if (!IsEqualGUID(iid, &IID_IUnknown) && !IsEqualGUID(iid, &IID_IInspectable) && !IsEqualGUID(iid, &IID_IAgileObject) && !IsEqualGUID(iid, &pnp_object_iid)) return E_NOINTERFACE; *out = iface; IInspectable_AddRef(iface); return S_OK; }
+static ULONG WINAPI pnp_object_addref(IInspectable *iface) { return InterlockedIncrement(&pnp_from_object(iface)->ref); }
+static ULONG WINAPI pnp_object_release(IInspectable *iface) { struct pnp_object *object = pnp_from_object(iface); ULONG ref = InterlockedDecrement(&object->ref); if (!ref) { IDeviceInformation_Release(object->info); free(object); } return ref; }
+static HRESULT WINAPI pnp_object_iids(IInspectable *iface, ULONG *count, IID **out) { if (!count || !out) return E_POINTER; *count = 0; *out = NULL; return E_NOTIMPL; }
+static HRESULT WINAPI pnp_object_name(IInspectable *iface, HSTRING *out) { static const WCHAR name[] = L"Windows.Devices.Enumeration.Pnp.PnpObject"; if (!out) return E_POINTER; return WindowsCreateString(name, ARRAY_SIZE(name)-1, out); }
+static HRESULT WINAPI pnp_object_trust(IInspectable *iface, TrustLevel *out) { if (!out) return E_POINTER; *out = BaseTrust; return S_OK; }
+static HRESULT WINAPI pnp_object_type(IInspectable *iface, INT32 *out) { if (!out) return E_POINTER; *out = pnp_from_object(iface)->type; return S_OK; }
+static HRESULT WINAPI pnp_object_id(IInspectable *iface, HSTRING *out) { return IDeviceInformation_get_Id(pnp_from_object(iface)->info, out); }
+static HRESULT WINAPI pnp_object_properties(IInspectable *iface, IMapView_HSTRING_IInspectable **out) { return IDeviceInformation_get_Properties(pnp_from_object(iface)->info, out); }
+static HRESULT WINAPI pnp_object_update(IInspectable *iface, IInspectable *update) { return E_NOTIMPL; }
+static const struct pnp_object_vtbl pnp_object_vtbl = {{pnp_object_query,pnp_object_addref,pnp_object_release,pnp_object_iids,pnp_object_name,pnp_object_trust},pnp_object_type,pnp_object_id,pnp_object_properties,pnp_object_update};
+static HRESULT pnp_find_all_async(IUnknown *invoker, IUnknown *param, PROPVARIANT *result, BOOL called_async)
+{
+    static const struct vector_iids iids = {&pnp_vector_iid, &pnp_view_iid, &pnp_iterable_iid, &pnp_iterator_iid};
+    struct devquery_params *params = impl_from_IUnknown(param); const DEV_OBJECT *objects; ULONG count, i;
+    IVector_IInspectable *vector; IVectorView_IInspectable *view; HRESULT hr;
+    if (!called_async) return STATUS_PENDING;
+    if (FAILED(hr = vector_create(&iids, (void **)&vector))) return hr;
+    hr = DevGetObjects(params->type, DevQueryFlagNone, params->prop_keys_len, params->prop_keys, 0, NULL, &count, &objects);
+    if (SUCCEEDED(hr))
+    {
+        for (i = 0; i < count && SUCCEEDED(hr); i++)
+        {
+            struct pnp_object *object;
+            if (!(object = calloc(1, sizeof(*object)))) { hr = E_OUTOFMEMORY; break; }
+            object->iface.lpVtbl = &pnp_object_vtbl.inspectable; object->ref = 1; object->type = 3;
+            if (SUCCEEDED(hr = device_information_create(&objects[i], &object->info)))
+            { hr = IVector_IInspectable_Append(vector, &object->iface); IInspectable_Release(&object->iface); }
+            else free(object);
+        }
+        DevFreeObjects(count, objects);
+    }
+    if (SUCCEEDED(hr)) hr = IVector_IInspectable_GetView(vector, &view);
+    IVector_IInspectable_Release(vector); if (FAILED(hr)) return hr;
+    result->vt = VT_UNKNOWN; result->punkVal = (IUnknown *)view; return S_OK;
+}
+static HRESULT WINAPI pnp_find(struct pnp_statics *iface, INT32 type, IInspectable *props, IInspectable **out)
+{
+    DEVPROPCOMPKEY *keys = NULL; ULONG count = 0; IUnknown *params; IIterable_HSTRING *iterable = NULL; HRESULT hr;
+    if (!out) return E_POINTER; *out = NULL;
+    if (type != 3) return E_NOTIMPL;
+    if (props && FAILED(hr = IInspectable_QueryInterface(props, &IID_IIterable_HSTRING, (void **)&iterable))) return hr;
+    if (iterable) { hr = devpropcompkeys_append_names(&keys, &count, iterable); IIterable_HSTRING_Release(iterable); if (FAILED(hr)) { free(keys); return hr; } }
+    if (FAILED(hr = devquery_params_create(DevObjectTypeDevice, NULL, keys, count, &params))) { free(keys); return hr; }
+    hr = async_operation_inspectable_create(&pnp_async_iid, (IUnknown *)&pnp.activation, params, pnp_find_all_async, (IAsyncOperation_IInspectable **)out);
+    IUnknown_Release(params); return hr;
+}
+static HRESULT WINAPI pnp_find_filter(struct pnp_statics *iface, INT32 type, IInspectable *props, HSTRING filter, IInspectable **out) { FIXME("find type %d filter %s\n", type, debugstr_hstring(filter)); if (out) *out = NULL; return E_NOTIMPL; }
+static HRESULT WINAPI pnp_watch(struct pnp_statics *iface, INT32 type, IInspectable *props, IInspectable **out) { FIXME("watch type %d\n", type); if (out) *out = NULL; return E_NOTIMPL; }
+static HRESULT WINAPI pnp_watch_filter(struct pnp_statics *iface, INT32 type, IInspectable *props, HSTRING filter, IInspectable **out) { FIXME("watch type %d filter %s\n", type, debugstr_hstring(filter)); if (out) *out = NULL; return E_NOTIMPL; }
+static const struct pnp_vtbl pnp_statics_vtbl = {{pnp_statics_query, pnp_statics_ref, pnp_statics_ref, pnp_statics_iids, pnp_statics_name, pnp_statics_trust}, pnp_create, pnp_find, pnp_find_filter, pnp_watch, pnp_watch_filter};
+static struct pnp_factory pnp = {{&pnp_activation_vtbl}, {&pnp_statics_vtbl}};
+
 HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **factory )
 {
     const WCHAR *buffer = WindowsGetStringRawBuffer( classid, NULL );
@@ -1014,7 +1150,9 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
 
     *factory = NULL;
 
-    if (!wcscmp( buffer, RuntimeClass_Windows_Devices_Enumeration_DeviceInformation ))
+    if (!wcscmp( buffer, L"Windows.Devices.Enumeration.Pnp.PnpObject" ))
+        IActivationFactory_QueryInterface( &pnp.activation, &IID_IActivationFactory, (void **)factory );
+    else if (!wcscmp( buffer, RuntimeClass_Windows_Devices_Enumeration_DeviceInformation ))
         IActivationFactory_QueryInterface( &device_information_statics.IActivationFactory_iface,
                 &IID_IActivationFactory, (void **)factory );
     else if (!wcscmp( buffer, RuntimeClass_Windows_Devices_Enumeration_DeviceAccessInformation ))

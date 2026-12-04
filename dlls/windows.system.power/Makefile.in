@@ -1,0 +1,7 @@
+MODULE  = windows.system.power.dll
+IMPORTS = combase ntdll
+
+SOURCES = \
+	classes.idl \
+	display_request.c \
+	main.c

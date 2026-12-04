@@ -94,6 +94,32 @@ static void test_IUriRuntimeClassFactory(void)
     RoUninitialize();
 }
 
+
+static void check_uri_parts(IUriRuntimeClass *uri, const WCHAR *fragment, const WCHAR *path, const WCHAR *query)
+{
+    HSTRING value;
+    const WCHAR *raw;
+    HRESULT hr;
+#define CHECK_PART(name, expected) do { \
+    value = (HSTRING)0xdeadbeef; \
+    hr = IUriRuntimeClass_get_##name(uri, &value); \
+    ok(hr == S_OK, #name " returned %#lx\n", hr); \
+    if (SUCCEEDED(hr)) { \
+        raw = WindowsGetStringRawBuffer(value, NULL); \
+        ok(!lstrcmpW(raw, expected), #name " value %s\n", debugstr_w(raw)); \
+        WindowsDeleteString(value); \
+    } \
+} while (0)
+    CHECK_PART(Fragment, fragment);
+    CHECK_PART(Path, path);
+    CHECK_PART(Query, query);
+    CHECK_PART(SchemeName, L"https");
+    CHECK_PART(Host, L"www.winehq.org");
+#undef CHECK_PART
+    hr = IUriRuntimeClass_get_Fragment(uri, NULL);
+    ok(hr == E_POINTER, "Fragment null output returned %#lx\n", hr);
+}
+
 static void test_IUriRuntimeClass(void)
 {
     static const WCHAR *class_name = L"Windows.Foundation.Uri";
@@ -155,6 +181,15 @@ static void test_IUriRuntimeClass(void)
     ok(hr == S_OK, "Got unexpected hr %#lx.\n", hr);
     ok(res == 0, "Expected %s, got %s.\n", debugstr_hstring(uri), debugstr_hstring(str));
     WindowsDeleteString(str);
+
+    /* The profile-image URL path used after sign-in must allow absent components. */
+    check_uri_parts(uri_class, L"", L"/", L"");
+    IUriRuntimeClass_Release(uri_class);
+    WindowsDeleteString(uri);
+    WindowsCreateString(L"https://www.winehq.org/image?format=png&w=64#avatar", wcslen(L"https://www.winehq.org/image?format=png&w=64#avatar"), &uri);
+    hr = IUriRuntimeClassFactory_CreateUri(uri_factory, uri, &uri_class);
+    ok(hr == S_OK, "Create profile-image URI: %#lx\n", hr);
+    if (SUCCEEDED(hr)) check_uri_parts(uri_class, L"#avatar", L"/image", L"?format=png&w=64");
 
     WindowsDeleteString(uri);
     IUriRuntimeClass_Release(uri_class);

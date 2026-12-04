@@ -842,6 +842,66 @@ static void test_JsonValueStatics(void)
     ok( ref == 1, "got ref %ld.\n", ref );
 }
 
+static void test_json_object_map(void)
+{
+    IJsonValueStatics *statics;
+    IJsonObject *object;
+    IMap_HSTRING_IJsonValue *map;
+    IJsonValue *value, *named;
+    IUnknown *identity;
+    HSTRING cls, text, key;
+    UINT32 size;
+    boolean replaced;
+    HRESULT hr;
+    const WCHAR json[] = L"{\"Version\":1,\"MaxBodyBytes\":1024}";
+    WindowsCreateString( L"Windows.Data.Json.JsonValue", 27, &cls );
+    hr = RoGetActivationFactory( cls, &IID_IJsonValueStatics, (void **)&statics );
+    WindowsDeleteString( cls );
+    ok( hr == S_OK, "factory returned %#lx.\n", hr );
+    if (FAILED(hr)) return;
+    WindowsCreateString( json, ARRAY_SIZE(json) - 1, &text );
+    hr = IJsonValueStatics_Parse( statics, text, &value );
+    WindowsDeleteString( text ); IJsonValueStatics_Release( statics );
+    ok( hr == S_OK, "parse returned %#lx.\n", hr );
+    if (FAILED(hr)) return;
+    hr = IJsonValue_GetObject( value, &object );
+    IJsonValue_Release( value );
+    ok( hr == S_OK, "GetObject returned %#lx.\n", hr );
+    if (FAILED(hr)) return;
+    hr = IJsonObject_QueryInterface( object, &IID_IMap_HSTRING_IJsonValue, (void **)&map );
+    ok( hr == S_OK, "map QI returned %#lx.\n", hr );
+    if (FAILED(hr)) { IJsonObject_Release(object); return; }
+    hr = IMap_HSTRING_IJsonValue_get_Size( map, &size );
+    ok( hr == S_OK && size == 2, "size returned %#lx, %u.\n", hr, size );
+    IMap_HSTRING_IJsonValue_QueryInterface( map, &IID_IUnknown, (void **)&identity );
+    ok( identity == (IUnknown *)object, "identity differs.\n" );
+    IUnknown_Release( identity );
+    WindowsCreateString( L"Version", 7, &key );
+    hr = IMap_HSTRING_IJsonValue_Lookup( map, key, &value );
+    ok( hr == S_OK, "lookup returned %#lx.\n", hr );
+    if (SUCCEEDED(hr))
+    {
+        IJsonObject_GetNamedValue( object, key, &named );
+        ok( value == named, "named lookup differs from map lookup.\n" );
+        IJsonValue_Release( named );
+        hr = IMap_HSTRING_IJsonValue_Remove( map, key );
+        ok( hr == S_OK, "remove returned %#lx.\n", hr );
+        hr = IMap_HSTRING_IJsonValue_Insert( map, key, value, &replaced );
+        ok( hr == S_OK && !replaced, "insert returned %#lx, %u.\n", hr, replaced );
+        hr = IMap_HSTRING_IJsonValue_Insert( map, key, value, &replaced );
+        ok( hr == S_OK && replaced, "replace returned %#lx, %u.\n", hr, replaced );
+        IJsonValue_Release( value );
+    }
+    hr = IMap_HSTRING_IJsonValue_Clear( map );
+    ok( hr == S_OK, "clear returned %#lx.\n", hr );
+    hr = IMap_HSTRING_IJsonValue_get_Size( map, &size );
+    ok( hr == S_OK && !size, "cleared size returned %#lx, %u.\n", hr, size );
+    hr = IMap_HSTRING_IJsonValue_Lookup( map, key, &value );
+    ok( hr == E_BOUNDS, "missing map key returned %#lx.\n", hr );
+    WindowsDeleteString( key );
+    IMap_HSTRING_IJsonValue_Release( map ); IJsonObject_Release( object );
+}
+
 START_TEST(web)
 {
     HRESULT hr;
@@ -849,6 +909,7 @@ START_TEST(web)
     hr = RoInitialize( RO_INIT_MULTITHREADED );
     ok( hr == S_OK, "RoInitialize failed, hr %#lx\n", hr );
 
+    test_json_object_map();
     test_JsonArrayStatics();
     test_JsonObjectStatics();
     test_JsonValueStatics();

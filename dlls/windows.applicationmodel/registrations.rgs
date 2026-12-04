@@ -1,0 +1,21 @@
+HKLM
+{
+    NoRemove Software
+    {
+        NoRemove Microsoft
+        {
+            NoRemove WindowsRuntime
+            {
+                NoRemove ActivatableClassId
+                {
+                    ForceRemove Windows.Networking.PushNotifications.PushNotificationChannelManager { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.ApplicationModel.ExtendedExecution.ExtendedExecutionSession { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.System.Launcher { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.ApplicationModel.DataTransfer.Clipboard { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.ApplicationModel.DataTransfer.StandardDataFormats { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.ApplicationModel.UserActivities.UserActivityRequestManager { val 'DllPath' = s '%MODULE%' }
+                }
+            }
+        }
+    }
+}

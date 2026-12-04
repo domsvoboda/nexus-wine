@@ -898,9 +898,12 @@ SOURCES = \
 	windows.gaming.input.custom.idl \
 	windows.gaming.input.forcefeedback.idl \
 	windows.gaming.input.idl \
+	windows.gaming.xboxlive.storage.idl \
 	windows.gaming.ui.idl \
 	windows.globalization.idl \
+	windows.globalization.datetimeformatting.idl \
 	windows.graphics.capture.idl \
+	windows.graphics.display.idl \
 	windows.graphics.capture.interop.idl \
 	windows.graphics.directx.direct3d11.idl \
 	windows.graphics.directx.idl \
@@ -930,6 +933,7 @@ SOURCES = \
 	windows.perception.spatial.idl \
 	windows.perception.spatial.surfaces.idl \
 	windows.security.authentication.onlineid.idl \
+	windows.security.authentication.web.core.idl \
 	windows.security.authorization.appcapabilityaccess.idl \
 	windows.security.credentials.idl \
 	windows.security.credentials.ui.idl \
@@ -943,6 +947,7 @@ SOURCES = \
 	windows.storage.search.idl \
 	windows.storage.streams.idl \
 	windows.system.idl \
+	windows.system.display.idl \
 	windows.system.power.idl \
 	windows.system.profile.idl \
 	windows.system.profile.systemmanufacturers.idl \
@@ -982,6 +987,7 @@ SOURCES = \
 	wine/irot.idl \
 	wine/irpcss.idl \
 	wine/itss.idl \
+	wine/mmdevice.h \
 	wine/list.h \
 	wine/mfinternal.idl \
 	wine/mmsystem16.h \
@@ -990,6 +996,7 @@ SOURCES = \
 	wine/nsi.h \
 	wine/opengl_driver.h \
 	wine/orpc.idl \
+	wine/package_identity.h \
 	wine/plugplay.idl \
 	wine/rbtree.h \
 	wine/schrpc.idl \
@@ -999,6 +1006,8 @@ SOURCES = \
 	wine/svcctl.idl \
 	wine/test.h \
 	wine/unixlib.h \
+	wine/uwp_launch.h \
+	wine/uwp_window.h \
 	wine/vulkan.h \
 	wine/vulkan_driver.h \
 	wine/wgl.h \
@@ -1112,6 +1121,7 @@ SOURCES = \
 INSTALL_LIB = \
 	windows.applicationmodel.winmd \
 	windows.globalization.winmd \
+	windows.globalization.datetimeformatting.winmd \
 	windows.graphics.winmd \
 	windows.media.winmd \
 	windows.networking.winmd \

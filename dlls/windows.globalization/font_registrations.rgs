@@ -1,0 +1,19 @@
+HKLM
+{
+    NoRemove Software
+    {
+        NoRemove Microsoft
+        {
+            NoRemove WindowsRuntime
+            {
+                NoRemove ActivatableClassId
+                {
+                    ForceRemove Windows.Globalization.Fonts.LanguageFontGroup { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.Globalization.Calendar { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.Globalization.CalendarIdentifiers { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.Globalization.NumberFormatting.DecimalFormatter { val 'DllPath' = s '%MODULE%' }
+                }
+            }
+        }
+    }
+}

@@ -1945,6 +1945,49 @@ int CDECL _fcvt_s(char* outbuffer, size_t size, double number, int ndigits, int 
     return 0;
 }
 
+#if _MSVCR_VER >= 140
+static int gcvt_format(char *buffer, size_t size, double number, int digits)
+{
+    char exponent[32], *point, *end, *p;
+    const char *format;
+    int magnitude, precision, len;
+
+    /* Select fixed or exponential notation before rounding the value. */
+    sprintf(exponent, "%.17e", number);
+    magnitude = number ? atoi(strchr(exponent, 'e') + 1) : -1;
+    if (magnitude < -1 || magnitude >= digits)
+    {
+        format = "%.*e";
+        precision = digits - 1;
+    }
+    else
+    {
+        format = "%.*f";
+        precision = digits - (magnitude + 1);
+    }
+
+    len = _scprintf(format, precision, number);
+    if (len < 0 || (size_t)len >= size)
+    {
+        buffer[0] = 0;
+        MSVCRT_INVALID_PMT(0, ERANGE);
+        return ERANGE;
+    }
+
+    sprintf(buffer, format, precision, number);
+    if ((point = strchr(buffer, get_locinfo()->lconv->decimal_point[0])))
+    {
+        end = strchr(point, 'e');
+        if (!end) end = buffer + len;
+        p = end;
+        /* UCRT removes fractional zeroes, but keeps the decimal point. */
+        while (p > point + 1 && p[-1] == '0') --p;
+        memmove(p, end, strlen(end) + 1);
+    }
+    return 0;
+}
+#endif
+
 /***********************************************************************
  *		_gcvt  (MSVCRT.@)
  */
@@ -1960,6 +2003,10 @@ char * CDECL _gcvt( double number, int ndigit, char *buff )
         return NULL;
     }
 
+#if _MSVCR_VER >= 140
+    if (ndigit > 0 && _finite(number))
+        return gcvt_format(buff, ~(size_t)0, number, ndigit) ? NULL : buff;
+#endif
     sprintf(buff, "%.*g", ndigit, number);
     return buff;
 }
@@ -1984,6 +2031,10 @@ int CDECL _gcvt_s(char *buff, size_t size, double number, int digits)
         return ERANGE;
     }
 
+#if _MSVCR_VER >= 140
+    if (digits > 0 && _finite(number))
+        return gcvt_format(buff, size, number, digits);
+#endif
     len = _scprintf("%.*g", digits, number);
     if(len > size) {
         buff[0] = '\0';

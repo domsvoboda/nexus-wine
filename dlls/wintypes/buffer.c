@@ -292,13 +292,14 @@ DEFINE_IINSPECTABLE( buffer_factory_statics, IBufferFactory, struct buffer_facto
 
 static HRESULT WINAPI buffer_factory_statics_Create( IBufferFactory *iface, UINT32 capacity, IBuffer **value )
 {
+    SIZE_T size = offsetof(struct buffer, data) + capacity;
     struct buffer *impl;
 
     TRACE( "iface %p, capacity %u, value %p\n", iface, capacity, value );
 
     *value = NULL;
 
-    if (!(impl = malloc( offsetof( struct buffer, data[capacity] ) ))) return E_OUTOFMEMORY;
+    if (size < capacity || !(impl = malloc(size))) return E_OUTOFMEMORY;
 
     impl->IBuffer_iface.lpVtbl = &buffer_vtbl;
     impl->IBufferByteAccess_iface.lpVtbl = &buffer_byte_access_vtbl;

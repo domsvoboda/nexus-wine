@@ -85,3 +85,8 @@ extern LSTATUS init_device_interface( struct device_interface *iface, const WCHA
 extern LSTATUS open_device_interface_key( const struct device_interface *iface, REGSAM access, BOOL open, HKEY *hkey );
 extern LSTATUS enum_device_interface_property_keys( HKEY hkey, const struct device_interface *iface, DEVPROPKEY *buffer, ULONG *size );
 extern LSTATUS query_device_interface_property( HKEY hkey, const struct device_interface *iface, struct property *prop );
+
+struct device;
+extern LSTATUS enum_devices( const WCHAR *filter, const DEVPROPKEY *key, const WCHAR *value, BOOL all, enum_objects_cb callback, void *context );
+extern LSTATUS enum_device_property_keys( HKEY hkey, const struct device *device, DEVPROPKEY *buffer, ULONG *size );
+extern LSTATUS query_device_property( HKEY hkey, const struct device *device, struct property *prop );

@@ -1321,6 +1321,42 @@ BOOL WINAPI GetProcessInformation( HANDLE process, PROCESS_INFORMATION_CLASS inf
 {
     switch (info_class)
     {
+        case ProcessAppMemoryInfo:
+        {
+            APP_MEMORY_INFORMATION *memory = data;
+            static SRWLOCK peak_lock = SRWLOCK_INIT;
+            static SIZE_T observed_peak;
+            MEMORYSTATUSEX available;
+            VM_COUNTERS_EX counters;
+            SIZE_T peak;
+            NTSTATUS status;
+
+            if (size != sizeof(*memory)) return set_ntstatus( STATUS_INFO_LENGTH_MISMATCH );
+            if (!memory) return set_ntstatus( STATUS_ACCESS_VIOLATION );
+
+            status = NtQueryInformationProcess( process, ProcessVmCounters, &counters, sizeof(counters), NULL );
+            if (status) return set_ntstatus( status );
+            peak = max( counters.PrivateUsage, counters.PeakPagefileUsage );
+            if (process == GetCurrentProcess() || GetProcessId( process ) == GetCurrentProcessId())
+            {
+                /* Some hosts supply only current private usage. Retain the
+                 * highest sample seen for this process across handle forms. */
+                RtlAcquireSRWLockExclusive( &peak_lock );
+                observed_peak = max( observed_peak, peak );
+                peak = observed_peak;
+                RtlReleaseSRWLockExclusive( &peak_lock );
+            }
+
+            available.dwLength = sizeof(available);
+            if (!GlobalMemoryStatusEx( &available )) return FALSE;
+            /* The host counters expose system commit headroom and lack per-app quotas. */
+            memory->AvailableCommit = available.ullAvailPageFile;
+            /* Wine's VM counters do not account for shared commit separately. */
+            memory->PrivateCommitUsage = counters.PrivateUsage;
+            memory->PeakPrivateCommitUsage = peak;
+            memory->TotalCommitUsage = counters.PagefileUsage;
+            return TRUE;
+        }
         case ProcessMachineTypeInfo:
         {
             PROCESS_MACHINE_INFORMATION *mi = data;

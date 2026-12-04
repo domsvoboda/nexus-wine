@@ -35,6 +35,26 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(thread);
 
+static DWORD appcontainer_startup_thread;
+
+void init_appcontainer_startup_thread(void)
+{
+    const IMAGE_NT_HEADERS *headers = RtlImageNtHeader( NtCurrentTeb()->Peb->ImageBaseAddress );
+
+    if (headers && (headers->OptionalHeader.DllCharacteristics & IMAGE_DLLCHARACTERISTICS_APPCONTAINER))
+        appcontainer_startup_thread = GetCurrentThreadId();
+}
+
+static DECLSPEC_NORETURN void WINAPI __attribute__((used)) exit_thread_entry( DWORD status )
+{
+    /* An AppContainer image can return directly from its executable entry
+     * point. Its launcher owns process lifetime, including outstanding
+     * worker threads that would survive an ordinary thread return. */
+    if (appcontainer_startup_thread && GetCurrentThreadId() == appcontainer_startup_thread)
+        RtlExitUserProcess( status );
+    RtlExitUserThread( status );
+}
+
 /***********************************************************************
  *           BaseThreadInitThunk (KERNEL32.@)
  */
@@ -54,7 +74,7 @@ __ASM_FASTCALL_FUNC( BaseThreadInitThunk, 12,
                     "pushl %ebx\n\t"
                     "call *%edx\n\t"
                     "movl %eax,(%esp)\n\t"
-                    "call " __ASM_STDCALL( "RtlExitUserThread", 4 ))
+                    "call " __ASM_STDCALL( "exit_thread_entry", 4 ))
 #elif defined(__x86_64__) && defined(__WINE_PE_BUILD) && !defined(__arm64ec__)
 __ASM_GLOBAL_FUNC( BaseThreadInitThunk,
                     "subq $0x28,%rsp\n\t"
@@ -63,11 +83,11 @@ __ASM_GLOBAL_FUNC( BaseThreadInitThunk,
                     "movq %r8,%rcx\n\t"
                     "call *%rdx\n\t"
                     "movl %eax,%ecx\n\t"
-                    "call " __ASM_NAME( "RtlExitUserThread" ))
+                    "call " __ASM_NAME( "exit_thread_entry" ))
 #else
 void __fastcall BaseThreadInitThunk( DWORD unknown, LPTHREAD_START_ROUTINE entry, void *arg )
 {
-    RtlExitUserThread( entry( arg ) );
+    exit_thread_entry( entry( arg ) );
 }
 #endif
 

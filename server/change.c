@@ -1100,10 +1100,14 @@ struct object *create_dir_obj( struct fd *fd, unsigned int access, mode_t mode,
     dir->client_process = NULL;
     set_fd_user( fd, &dir_fd_ops, &dir->obj );
 
-    if (sd) dir_set_sd( &dir->obj, sd, OWNER_SECURITY_INFORMATION |
+    if (sd && !dir_set_sd( &dir->obj, sd, OWNER_SECURITY_INFORMATION |
                                        GROUP_SECURITY_INFORMATION |
                                        DACL_SECURITY_INFORMATION |
-                                       SACL_SECURITY_INFORMATION );
+                                       SACL_SECURITY_INFORMATION ))
+    {
+        release_object( dir );
+        return NULL;
+    }
 
     dir_add_to_existing_notify( dir );
 

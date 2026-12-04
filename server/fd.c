@@ -1930,7 +1930,7 @@ void get_nt_name( struct fd *fd, struct unicode_str *name )
 /* open() wrapper that returns a struct fd with no fd user set */
 struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_name,
                     int flags, mode_t *mode, unsigned int access,
-                    unsigned int sharing, unsigned int options )
+                    unsigned int sharing, unsigned int options, int *created_directory )
 {
     struct stat st;
     struct closed_fd *closed_fd;
@@ -1938,6 +1938,8 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
     int root_fd = -1;
     int rw_mode;
     char *path;
+
+    if (created_directory) *created_directory = 0;
 
     if (((options & FILE_DELETE_ON_CLOSE) && !(access & DELETE)) ||
         ((options & FILE_DIRECTORY_FILE) && (flags & O_TRUNC)))
@@ -1977,6 +1979,7 @@ struct fd *open_fd( struct fd *root, const char *name, struct unicode_str nt_nam
                 goto error;
             }
         }
+        else if (created_directory) *created_directory = 1;
         flags &= ~(O_CREAT | O_EXCL | O_TRUNC);
     }
 

@@ -1,10 +1,15 @@
 MODULE  = windows.storage.dll
-IMPORTS = uuid shell32 ole32 comdlg32 combase
+IMPORTS = uuid shell32 ole32 comdlg32 combase shlwapi
 
 SOURCES = \
 	async.c \
 	async_private.idl \
 	classes.idl \
+	fileio.c \
+	fileio.idl \
+	storagefile.c \
+	storagefolder.c \
+	storagefile.rc \
 	main.c \
 	pickers.c \
 	streams.c \

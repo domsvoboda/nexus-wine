@@ -4,4 +4,6 @@ SOURCES = \
 	classes.idl \
 	channel.c \
 	event_options.c \
+	fields.c \
+	fields.rc \
 	main.c

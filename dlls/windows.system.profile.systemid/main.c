@@ -301,6 +301,7 @@ static struct system_id_statics system_id_statics =
     1,
 };
 
+extern IActivationFactory *hardware_id_factory;
 static IActivationFactory *system_id_factory = &system_id_statics.IActivationFactory_iface;
 
 HRESULT WINAPI DllGetClassObject( REFCLSID clsid, REFIID riid, void **out )
@@ -319,6 +320,9 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
 
     if (!wcscmp( name, RuntimeClass_Windows_System_Profile_SystemIdentification ))
         IActivationFactory_QueryInterface( system_id_factory, &IID_IActivationFactory, (void **)factory );
+
+    else if (!wcscmp( name, RuntimeClass_Windows_System_Profile_HardwareIdentification ))
+        IActivationFactory_QueryInterface( hardware_id_factory, &IID_IActivationFactory, (void **)factory );
 
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;

@@ -1,0 +1,1760 @@
+/* Internal declarations for the XAML application ABI.
+ *
+ * Copyright 2026
+ *
+ * This library is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Lesser General Public
+ * License as published by the Free Software Foundation; either
+ * version 2.1 of the License, or (at your option) any later version.
+ */
+#pragma makedep header
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+
+import "inspectable.idl";
+import "eventtoken.idl";
+import "windows.foundation.idl";
+import "windows.ui.xaml.interop.idl";
+import "windows.ui.core.idl";
+
+namespace Windows.Foundation.Collections {
+    declare {
+        interface Windows.Foundation.Collections.IKeyValuePair<IInspectable *, IInspectable *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.Foundation.Collections.IKeyValuePair<IInspectable *, IInspectable *> *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.Foundation.Collections.IKeyValuePair<IInspectable *, IInspectable *> *>;
+        interface Windows.Foundation.Collections.IMapView<IInspectable *, IInspectable *>;
+        interface Windows.Foundation.Collections.IMap<IInspectable *, IInspectable *>;
+    }
+}
+
+namespace Wine.Xaml {
+    [uuid(08429dc8-8ab0-4747-aa9a-feadfc8da8e1)] interface IDataTemplateComponent : IInspectable
+    {
+        HRESULT Recycle();
+        HRESULT ProcessBindings([in] IInspectable *item, [in] INT32 itemIndex, [in] INT32 phase, [out] INT32 *nextPhase);
+    }
+    [uuid(595e9547-cdff-4b92-b773-ab396878f353)] interface IDataTemplateExtension : IInspectable
+    {
+        HRESULT ResetTemplate();
+        HRESULT ProcessBinding([in] UINT32 phase, [out, retval] boolean *more);
+    }
+    [uuid(8af77d73-aa01-471e-bedd-8bad86219b77)] interface IDataTemplateStatics2 : IInspectable
+    {
+        [propget] HRESULT ExtensionInstanceProperty([out, retval] IInspectable **value);
+        HRESULT GetExtensionInstance([in] IInspectable *element, [out, retval] Wine.Xaml.IDataTemplateExtension **value);
+        HRESULT SetExtensionInstance([in] IInspectable *element, [in] Wine.Xaml.IDataTemplateExtension *value);
+    }
+    [uuid(f19104be-422a-4904-a52f-ee72010429e5)] interface IFrameworkElement2 : IInspectable
+    {
+        [propget] HRESULT RequestedTheme([out, retval] INT32 *value);
+        [propput] HRESULT RequestedTheme([in] INT32 value);
+        HRESULT add_DataContextChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_DataContextChanged([in] EventRegistrationToken token);
+    }
+    [uuid(7da68e21-0b8f-4f9f-a143-f8e7780136a2)] interface IDataContextChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT NewValue([out, retval] IInspectable **value);
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+    }
+    [uuid(c3c5bea8-6d48-54e6-8aa9-4346b3f043e9)] interface ISymbolReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] INT32 *value);
+    }
+    [uuid(393de7de-6fd0-4c0d-bb71-47244a113e93)] interface IBindableVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+    }
+    [uuid(6834869d-7bd5-4033-b237-172f79abe393)] interface IRightTappedRoutedEventArgs : IInspectable
+    {
+        [propget] HRESULT PointerDeviceType([out, retval] INT32 *value);
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+        HRESULT GetPosition([in] IInspectable *relative, [out, retval] Windows.Foundation.Point *position);
+    }
+    [uuid(d4cd3dfe-4079-42e9-a39a-3095d3f049c6)] interface IKeyRoutedEventArgs : IInspectable
+    {
+        [propget] HRESULT Key([out, retval] INT32 *value);
+        [propget] HRESULT KeyStatus([out, retval] Windows.UI.Core.CorePhysicalKeyStatus *value);
+        [propget] HRESULT Handled([out, retval] boolean *value);
+        [propput] HRESULT Handled([in] boolean value);
+    }
+    [uuid(855bc230-8a11-4e18-a136-4bc21c7827b0)] interface IRectangle : IInspectable
+    {
+        [propget] HRESULT RadiusX([out, retval] DOUBLE *value); [propput] HRESULT RadiusX([in] DOUBLE value);
+        [propget] HRESULT RadiusY([out, retval] DOUBLE *value); [propput] HRESULT RadiusY([in] DOUBLE value);
+    }
+    [uuid(786f2b75-9aa0-454d-ae06-a2466e37c832)] interface IShape : IInspectable
+    {
+        [propget] HRESULT Fill([out, retval] IInspectable **value); [propput] HRESULT Fill([in] IInspectable *value);
+        [propget] HRESULT Stroke([out, retval] IInspectable **value); [propput] HRESULT Stroke([in] IInspectable *value);
+        [propget] HRESULT StrokeMiterLimit([out, retval] DOUBLE *value); [propput] HRESULT StrokeMiterLimit([in] DOUBLE value);
+        [propget] HRESULT StrokeThickness([out, retval] DOUBLE *value); [propput] HRESULT StrokeThickness([in] DOUBLE value);
+        [propget] HRESULT StrokeStartLineCap([out, retval] INT32 *value); [propput] HRESULT StrokeStartLineCap([in] INT32 value);
+        [propget] HRESULT StrokeEndLineCap([out, retval] INT32 *value); [propput] HRESULT StrokeEndLineCap([in] INT32 value);
+        [propget] HRESULT StrokeLineJoin([out, retval] INT32 *value); [propput] HRESULT StrokeLineJoin([in] INT32 value);
+        [propget] HRESULT StrokeDashOffset([out, retval] DOUBLE *value); [propput] HRESULT StrokeDashOffset([in] DOUBLE value);
+        [propget] HRESULT StrokeDashCap([out, retval] INT32 *value); [propput] HRESULT StrokeDashCap([in] INT32 value);
+        [propget] HRESULT StrokeDashArray([out, retval] IInspectable **value); [propput] HRESULT StrokeDashArray([in] IInspectable *value);
+        [propget] HRESULT Stretch([out, retval] INT32 *value); [propput] HRESULT Stretch([in] INT32 value);
+        [propget] HRESULT GeometryTransform([out, retval] IInspectable **value);
+    }
+
+    [uuid(58d3573b-f52c-45be-988b-a5869564873c)] interface IUIElementStatics : IInspectable
+    {
+        [propget] HRESULT KeyDownEvent([out, retval] IInspectable **value);
+        [propget] HRESULT KeyUpEvent([out, retval] IInspectable **value);
+        [propget] HRESULT PointerEnteredEvent([out, retval] IInspectable **value);
+        [propget] HRESULT PointerPressedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT PointerMovedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT PointerReleasedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT PointerExitedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT PointerCaptureLostEvent([out, retval] IInspectable **value);
+        [propget] HRESULT PointerCanceledEvent([out, retval] IInspectable **value);
+        [propget] HRESULT PointerWheelChangedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT TappedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT DoubleTappedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT HoldingEvent([out, retval] IInspectable **value);
+        [propget] HRESULT RightTappedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT ManipulationStartingEvent([out, retval] IInspectable **value);
+        [propget] HRESULT ManipulationInertiaStartingEvent([out, retval] IInspectable **value);
+        [propget] HRESULT ManipulationStartedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT ManipulationDeltaEvent([out, retval] IInspectable **value);
+        [propget] HRESULT ManipulationCompletedEvent([out, retval] IInspectable **value);
+        [propget] HRESULT DragEnterEvent([out, retval] IInspectable **value);
+        [propget] HRESULT DragLeaveEvent([out, retval] IInspectable **value);
+        [propget] HRESULT DragOverEvent([out, retval] IInspectable **value);
+        [propget] HRESULT DropEvent([out, retval] IInspectable **value);
+        [propget] HRESULT AllowDropProperty([out, retval] IInspectable **value);
+        [propget] HRESULT OpacityProperty([out, retval] IInspectable **value);
+        [propget] HRESULT ClipProperty([out, retval] IInspectable **value);
+        [propget] HRESULT RenderTransformProperty([out, retval] IInspectable **value);
+        [propget] HRESULT ProjectionProperty([out, retval] IInspectable **value);
+        [propget] HRESULT RenderTransformOriginProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsHitTestVisibleProperty([out, retval] IInspectable **value);
+        [propget] HRESULT VisibilityProperty([out, retval] IInspectable **value);
+        [propget] HRESULT UseLayoutRoundingProperty([out, retval] IInspectable **value);
+        [propget] HRESULT TransitionsProperty([out, retval] IInspectable **value);
+        [propget] HRESULT CacheModeProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsTapEnabledProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsDoubleTapEnabledProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsRightTapEnabledProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsHoldingEnabledProperty([out, retval] IInspectable **value);
+        [propget] HRESULT ManipulationModeProperty([out, retval] IInspectable **value);
+        [propget] HRESULT PointerCapturesProperty([out, retval] IInspectable **value);
+    }
+    [uuid(14ead768-34b2-4b97-bf3c-e8d73230a2aa)] interface IItemsPanelTemplate : IInspectable {}
+    [uuid(ccebaca3-3b5c-4f4c-9bfd-86887bc79772)] interface IHyperlinkButton : IInspectable
+    { [propget] HRESULT NavigateUri([out, retval] IInspectable **value); [propput] HRESULT NavigateUri([in] IInspectable *value); }
+    [uuid(d9e7c29b-64e4-43ec-8965-65b2825904d4)] interface IXamlTemplateBinding : IInspectable
+    { [propget] HRESULT Property([out, retval] HSTRING *value); [propput] HRESULT Property([in] HSTRING value); }
+    [uuid(50f19c16-0a22-4d8e-a089-1ea9951657d2)]
+    delegate HRESULT XamlPropertyChangedHandler([in] IInspectable *sender, [in] IInspectable *args);
+    [uuid(cf75d69c-f2f4-486b-b302-bb4c09baebfa)] interface IXamlNotifyPropertyChanged : IInspectable
+    {
+        HRESULT add_PropertyChanged([in] Wine.Xaml.XamlPropertyChangedHandler *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_PropertyChanged([in] EventRegistrationToken token);
+    }
+    [uuid(64e9be00-4dc1-493d-abe7-cbd3c577490d)] interface IScrollViewer : IInspectable
+    {
+        [propget] HRESULT HorizontalScrollBarVisibility([out, retval] INT32 *value); [propput] HRESULT HorizontalScrollBarVisibility([in] INT32 value);
+        [propget] HRESULT VerticalScrollBarVisibility([out, retval] INT32 *value); [propput] HRESULT VerticalScrollBarVisibility([in] INT32 value);
+        [propget] HRESULT IsHorizontalRailEnabled([out, retval] boolean *value); [propput] HRESULT IsHorizontalRailEnabled([in] boolean value);
+        [propget] HRESULT IsVerticalRailEnabled([out, retval] boolean *value); [propput] HRESULT IsVerticalRailEnabled([in] boolean value);
+        [propget] HRESULT IsHorizontalScrollChainingEnabled([out, retval] boolean *value); [propput] HRESULT IsHorizontalScrollChainingEnabled([in] boolean value);
+        [propget] HRESULT IsVerticalScrollChainingEnabled([out, retval] boolean *value); [propput] HRESULT IsVerticalScrollChainingEnabled([in] boolean value);
+        [propget] HRESULT IsZoomChainingEnabled([out, retval] boolean *value); [propput] HRESULT IsZoomChainingEnabled([in] boolean value);
+        [propget] HRESULT IsScrollInertiaEnabled([out, retval] boolean *value); [propput] HRESULT IsScrollInertiaEnabled([in] boolean value);
+        [propget] HRESULT IsZoomInertiaEnabled([out, retval] boolean *value); [propput] HRESULT IsZoomInertiaEnabled([in] boolean value);
+        [propget] HRESULT HorizontalScrollMode([out, retval] INT32 *value); [propput] HRESULT HorizontalScrollMode([in] INT32 value);
+        [propget] HRESULT VerticalScrollMode([out, retval] INT32 *value); [propput] HRESULT VerticalScrollMode([in] INT32 value);
+        [propget] HRESULT ZoomMode([out, retval] INT32 *value); [propput] HRESULT ZoomMode([in] INT32 value);
+        [propget] HRESULT HorizontalSnapPointsAlignment([out, retval] INT32 *value); [propput] HRESULT HorizontalSnapPointsAlignment([in] INT32 value);
+        [propget] HRESULT VerticalSnapPointsAlignment([out, retval] INT32 *value); [propput] HRESULT VerticalSnapPointsAlignment([in] INT32 value);
+        [propget] HRESULT HorizontalSnapPointsType([out, retval] INT32 *value); [propput] HRESULT HorizontalSnapPointsType([in] INT32 value);
+        [propget] HRESULT VerticalSnapPointsType([out, retval] INT32 *value); [propput] HRESULT VerticalSnapPointsType([in] INT32 value);
+        [propget] HRESULT ZoomSnapPointsType([out, retval] INT32 *value); [propput] HRESULT ZoomSnapPointsType([in] INT32 value);
+        [propget] HRESULT HorizontalOffset([out, retval] DOUBLE *value);
+        [propget] HRESULT ViewportWidth([out, retval] DOUBLE *value);
+        [propget] HRESULT ScrollableWidth([out, retval] DOUBLE *value);
+        [propget] HRESULT ComputedHorizontalScrollBarVisibility([out, retval] INT32 *value);
+        [propget] HRESULT ExtentWidth([out, retval] DOUBLE *value);
+        [propget] HRESULT VerticalOffset([out, retval] DOUBLE *value);
+        [propget] HRESULT ViewportHeight([out, retval] DOUBLE *value);
+        [propget] HRESULT ScrollableHeight([out, retval] DOUBLE *value);
+        [propget] HRESULT ComputedVerticalScrollBarVisibility([out, retval] INT32 *value);
+        [propget] HRESULT ExtentHeight([out, retval] DOUBLE *value);
+        [propget] HRESULT MinZoomFactor([out, retval] FLOAT *value); [propput] HRESULT MinZoomFactor([in] FLOAT value);
+        [propget] HRESULT MaxZoomFactor([out, retval] FLOAT *value); [propput] HRESULT MaxZoomFactor([in] FLOAT value);
+        [propget] HRESULT ZoomFactor([out, retval] FLOAT *value);
+        [propget] HRESULT ZoomSnapPoints([out, retval] IInspectable **value);
+        HRESULT add_ViewChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_ViewChanged([in] EventRegistrationToken token);
+        HRESULT ScrollToHorizontalOffset([in] DOUBLE offset);
+        HRESULT ScrollToVerticalOffset([in] DOUBLE offset);
+        HRESULT ZoomToFactor([in] FLOAT factor);
+        HRESULT InvalidateScrollInfo();
+        [propget] HRESULT IsDeferredScrollingEnabled([out, retval] boolean *value); [propput] HRESULT IsDeferredScrollingEnabled([in] boolean value);
+        [propget] HRESULT BringIntoViewOnFocusChange([out, retval] boolean *value); [propput] HRESULT BringIntoViewOnFocusChange([in] boolean value);
+    }
+    [uuid(64e9be10-4dd1-494d-abf7-cbd3c577491d)] interface IScrollViewer2 : IInspectable
+    {
+        [propget] HRESULT TopLeftHeader([out, retval] IInspectable **value); [propput] HRESULT TopLeftHeader([in] IInspectable *value);
+        [propget] HRESULT LeftHeader([out, retval] IInspectable **value); [propput] HRESULT LeftHeader([in] IInspectable *value);
+        [propget] HRESULT TopHeader([out, retval] IInspectable **value); [propput] HRESULT TopHeader([in] IInspectable *value);
+        HRESULT add_ViewChanging([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_ViewChanging([in] EventRegistrationToken token);
+        HRESULT ChangeView([in] IInspectable *horizontal, [in] IInspectable *vertical, [in] IInspectable *zoom, [out, retval] boolean *changed);
+        HRESULT ChangeViewWithOptionalAnimation([in] IInspectable *horizontal, [in] IInspectable *vertical, [in] IInspectable *zoom, [in] boolean disable_animation, [out, retval] boolean *changed);
+    }
+    [uuid(4dd04f7e-7a11-4b2e-9933-577df39252b6)] interface IScrollViewerViewChangedArgs : IInspectable
+    {
+        [propget] HRESULT IsIntermediate([out, retval] boolean *value);
+    }
+    [uuid(48383032-fbeb-4f8a-aed2-ee21fb27a57b)] interface IFrameworkElementStatics : IInspectable
+    {
+        [propget] HRESULT TagProperty([out, retval] IInspectable **value); [propget] HRESULT LanguageProperty([out, retval] IInspectable **value);
+        [propget] HRESULT ActualWidthProperty([out, retval] IInspectable **value); [propget] HRESULT ActualHeightProperty([out, retval] IInspectable **value);
+        [propget] HRESULT WidthProperty([out, retval] IInspectable **value); [propget] HRESULT HeightProperty([out, retval] IInspectable **value);
+        [propget] HRESULT MinWidthProperty([out, retval] IInspectable **value); [propget] HRESULT MaxWidthProperty([out, retval] IInspectable **value);
+        [propget] HRESULT MinHeightProperty([out, retval] IInspectable **value); [propget] HRESULT MaxHeightProperty([out, retval] IInspectable **value);
+        [propget] HRESULT HorizontalAlignmentProperty([out, retval] IInspectable **value); [propget] HRESULT VerticalAlignmentProperty([out, retval] IInspectable **value);
+        [propget] HRESULT MarginProperty([out, retval] IInspectable **value); [propget] HRESULT NameProperty([out, retval] IInspectable **value);
+        [propget] HRESULT DataContextProperty([out, retval] IInspectable **value); [propget] HRESULT StyleProperty([out, retval] IInspectable **value);
+        [propget] HRESULT FlowDirectionProperty([out, retval] IInspectable **value);
+    }
+    [uuid(4cf68d33-e3f2-4964-b85e-945b4f7e2f21)] interface ICollectionChangedArgs : IInspectable
+    {
+        [propget] HRESULT Action([out, retval] INT32 *value);
+        [propget] HRESULT NewItems([out, retval] IInspectable **value);
+        [propget] HRESULT OldItems([out, retval] IInspectable **value);
+        [propget] HRESULT NewStartingIndex([out, retval] INT32 *value);
+        [propget] HRESULT OldStartingIndex([out, retval] INT32 *value);
+    }
+    [uuid(b30c3e3a-df8d-44a5-9a38-7ac0d08ce63d)] interface ICollectionChangedArgsFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithAllParameters([in] INT32 action, [in] IInspectable *new_items, [in] IInspectable *old_items,
+            [in] INT32 new_index, [in] INT32 old_index, [in] IInspectable *outer,
+            [out] IInspectable **inner, [out, retval] Wine.Xaml.ICollectionChangedArgs **instance);
+    }
+    [uuid(5ae3bf1a-6e34-40d6-8a7f-ca822aaf59e3)] interface IPopupStatics : IInspectable
+    {
+        [propget] HRESULT ChildProperty([out, retval] IInspectable **value); [propget] HRESULT IsOpenProperty([out, retval] IInspectable **value);
+        [propget] HRESULT HorizontalOffsetProperty([out, retval] IInspectable **value); [propget] HRESULT VerticalOffsetProperty([out, retval] IInspectable **value);
+        [propget] HRESULT ChildTransitionsProperty([out, retval] IInspectable **value); [propget] HRESULT IsLightDismissEnabledProperty([out, retval] IInspectable **value);
+    }
+
+    [uuid(418be27c-2ac4-4f22-8097-dea3aeeb2fb3)] interface ISetterBase : IInspectable
+    { [propget] HRESULT IsSealed([out, retval] boolean *value); }
+    [uuid(a73ded29-b4ae-4a81-be85-e690ba0d3b6e)] interface ISetter : IInspectable
+    { [propget] HRESULT Property([out, retval] IInspectable **value); [propput] HRESULT Property([in] IInspectable *value); [propget] HRESULT Value([out, retval] IInspectable **value); [propput] HRESULT Value([in] IInspectable *value); }
+    [uuid(d3ca3d42-09b1-49d5-8891-e7b5648e02a2)] interface ISetterFactory : IInspectable
+    { HRESULT CreateInstance([in] IInspectable *property, [in] IInspectable *value, [out, retval] Wine.Xaml.ISetter **instance); }
+    [uuid(03c40ca8-909e-4117-811c-a4529496bdf1)] interface ISetterBaseCollection : IInspectable
+    { [propget] HRESULT IsSealed([out, retval] boolean *value); }
+    [uuid(bd55a7fd-7501-5519-9ffb-d0074240db61)] interface ISetterVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value); [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value); HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value); HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index); HRESULT Append([in] IInspectable *value); HRESULT RemoveAtEnd(); HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    [uuid(1116972c-9dad-5429-a7dd-b2b7d061ab8e)]
+    interface IBrushTransition : IInspectable
+    { [propget] HRESULT Duration([out, retval] INT64 *value); [propput] HRESULT Duration([in] INT64 value); }
+    [uuid(5c21c742-2ced-4fd9-ba38-7118d40e966b)]
+    delegate HRESULT WindowSizeChangedEventHandler([in] IInspectable *sender, [in] IInspectable *args);
+    [uuid(18026348-8619-4c7b-b534-ced45d9de219)]
+    delegate HRESULT WindowActivatedEventHandler([in] IInspectable *sender, [in] IInspectable *args);
+    [uuid(adec852e-4424-4dab-99c1-3a04e36a3c48)] interface IAddDeleteThemeTransition : IInspectable {}
+    [uuid(f2065c6c-d052-4ad1-8362-b71b36df7497)] interface IReorderThemeTransition : IInspectable {}
+    [uuid(f66fc5c3-5915-437d-8e3b-adf8e7f0ab57)] interface IContentThemeTransition : IInspectable
+    {
+        [propget] HRESULT HorizontalOffset([out, retval] DOUBLE *value); [propput] HRESULT HorizontalOffset([in] DOUBLE value);
+        [propget] HRESULT VerticalOffset([out, retval] DOUBLE *value); [propput] HRESULT VerticalOffset([in] DOUBLE value);
+    }
+    [uuid(f6ce8c6d-fe96-41ad-a64a-c2b81c4af7f8)]
+    interface IListView : IInspectable {}
+    [uuid(9c314242-f29a-494d-a3a5-d4c7b2a46852)]
+    interface IItemClickEventArgs : IInspectable { [propget] HRESULT ClickedItem([out, retval] IInspectable **value); }
+    [uuid(3df6d14e-e18a-4a75-9395-627c5f3cd489)]
+    delegate HRESULT ItemClickEventHandler([in] IInspectable *sender, [in] Wine.Xaml.IItemClickEventArgs *args);
+    [uuid(f4a91dd8-d979-4381-8652-bda0342a765e)]
+    interface IItemsControl : IInspectable
+    {
+        [propget] HRESULT ItemsSource([out, retval] IInspectable **value);
+        [propput] HRESULT ItemsSource([in] IInspectable *value);
+        [propget] HRESULT Items([out, retval] IInspectable **value);
+        [propget] HRESULT ItemTemplate([out, retval] IInspectable **value);
+        [propput] HRESULT ItemTemplate([in] IInspectable *value);
+        [propget] HRESULT ItemTemplateSelector([out, retval] IInspectable **value);
+        [propput] HRESULT ItemTemplateSelector([in] IInspectable *value);
+        [propget] HRESULT ItemsPanel([out, retval] IInspectable **value);
+        [propput] HRESULT ItemsPanel([in] IInspectable *value);
+        [propget] HRESULT DisplayMemberPath([out, retval] HSTRING *value);
+        [propput] HRESULT DisplayMemberPath([in] HSTRING value);
+        [propget] HRESULT ItemContainerStyle([out, retval] IInspectable **value);
+        [propput] HRESULT ItemContainerStyle([in] IInspectable *value);
+        [propget] HRESULT ItemContainerStyleSelector([out, retval] IInspectable **value);
+        [propput] HRESULT ItemContainerStyleSelector([in] IInspectable *value);
+        [propget] HRESULT ItemContainerGenerator([out, retval] IInspectable **value);
+        [propget] HRESULT ItemContainerTransitions([out, retval] IInspectable **value);
+        [propput] HRESULT ItemContainerTransitions([in] IInspectable *value);
+        [propget] HRESULT GroupStyle([out, retval] IInspectable **value);
+        [propget] HRESULT GroupStyleSelector([out, retval] IInspectable **value);
+        [propput] HRESULT GroupStyleSelector([in] IInspectable *value);
+        [propget] HRESULT IsGrouping([out, retval] boolean *value);
+    }
+    [uuid(3d0813ba-6890-4537-bfe5-796d9458edd6)]
+    interface IListViewBase : IInspectable
+    {
+        [propget] HRESULT SelectedItems([out, retval] IInspectable **value);
+        [propget] HRESULT SelectionMode([out, retval] INT32 *value); [propput] HRESULT SelectionMode([in] INT32 value);
+        [propget] HRESULT IsSwipeEnabled([out, retval] boolean *value); [propput] HRESULT IsSwipeEnabled([in] boolean value);
+        [propget] HRESULT CanDragItems([out, retval] boolean *value); [propput] HRESULT CanDragItems([in] boolean value);
+        [propget] HRESULT CanReorderItems([out, retval] boolean *value); [propput] HRESULT CanReorderItems([in] boolean value);
+        [propget] HRESULT IsItemClickEnabled([out, retval] boolean *value); [propput] HRESULT IsItemClickEnabled([in] boolean value);
+        [propget] HRESULT DataFetchSize([out, retval] DOUBLE *value); [propput] HRESULT DataFetchSize([in] DOUBLE value);
+        [propget] HRESULT IncrementalLoadingThreshold([out, retval] DOUBLE *value); [propput] HRESULT IncrementalLoadingThreshold([in] DOUBLE value);
+        [propget] HRESULT IncrementalLoadingTrigger([out, retval] INT32 *value); [propput] HRESULT IncrementalLoadingTrigger([in] INT32 value);
+        HRESULT add_ItemClick([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_ItemClick([in] EventRegistrationToken token);
+        HRESULT add_DragItemsStarting([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_DragItemsStarting([in] EventRegistrationToken token);
+        HRESULT ScrollIntoView([in] IInspectable *item); HRESULT SelectAll();
+        HRESULT LoadMoreItemsAsync([out, retval] IInspectable **operation);
+        HRESULT ScrollIntoViewWithAlignment([in] IInspectable *item, [in] INT32 alignment);
+        [propget] HRESULT Header([out, retval] IInspectable **value); [propput] HRESULT Header([in] IInspectable *value);
+        [propget] HRESULT HeaderTemplate([out, retval] IInspectable **value); [propput] HRESULT HeaderTemplate([in] IInspectable *value);
+        [propget] HRESULT HeaderTransitions([out, retval] IInspectable **value); [propput] HRESULT HeaderTransitions([in] IInspectable *value);
+    }
+    [uuid(a5f04119-0cd9-49f1-a23f-44e547ab9f1a)]
+    interface IAdaptiveTrigger : IInspectable
+    {
+        [propget] HRESULT MinWindowWidth([out, retval] DOUBLE *value);
+        [propput] HRESULT MinWindowWidth([in] DOUBLE value);
+        [propget] HRESULT MinWindowHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT MinWindowHeight([in] DOUBLE value);
+    }
+    [uuid(6320affc-c31a-4450-afde-f6ea7bd1f586)]
+    interface IVisualState : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT Storyboard([out, retval] IInspectable **value);
+        [propput] HRESULT Storyboard([in] IInspectable *value);
+    }
+    [uuid(fe216ab1-f31f-4791-8989-c70e1d9b59ff)]
+    interface IVisualStateChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT OldState([out, retval] Wine.Xaml.IVisualState **value);
+        [propput] HRESULT OldState([in] Wine.Xaml.IVisualState *value);
+        [propget] HRESULT NewState([out, retval] Wine.Xaml.IVisualState **value);
+        [propput] HRESULT NewState([in] Wine.Xaml.IVisualState *value);
+        [propget] HRESULT Control([out, retval] IInspectable **value);
+        [propput] HRESULT Control([in] IInspectable *value);
+    }
+    [uuid(e6d5bbd5-e029-43a6-b36d-84a81042d774)]
+    interface IVisualStateChangedEventHandler : IUnknown
+    {
+        HRESULT Invoke([in] IInspectable *sender, [in] Wine.Xaml.IVisualStateChangedEventArgs *args);
+    }
+    [uuid(e4f9d9a4-e028-44de-9b15-4929ae0a26c2)]
+    interface IVisualStateGroup : IInspectable
+    {
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT Transitions([out, retval] IInspectable **value);
+        [propget] HRESULT States([out, retval] IInspectable **value);
+        [propget] HRESULT CurrentState([out, retval] Wine.Xaml.IVisualState **value);
+        HRESULT add_CurrentStateChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_CurrentStateChanged([in] EventRegistrationToken token);
+        HRESULT add_CurrentStateChanging([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_CurrentStateChanging([in] EventRegistrationToken token);
+    }
+    [uuid(5b6d19b8-bc0c-5a77-a406-c01c12fd46c3)]
+    interface IVisualStateVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index);
+        HRESULT Append([in] IInspectable *value);
+        HRESULT RemoveAtEnd();
+        HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    [uuid(01d0e9e0-d713-414e-a74e-e63ec7ac8c3d)]
+    interface IVisualStateManagerStatics : IInspectable
+    {
+        HRESULT GetVisualStateGroups([in] IInspectable *element, [out, retval] IInspectable **groups);
+        [propget] HRESULT CustomVisualStateManagerProperty([out, retval] IInspectable **property);
+        HRESULT GetCustomVisualStateManager([in] IInspectable *element, [out, retval] IInspectable **manager);
+        HRESULT SetCustomVisualStateManager([in] IInspectable *element, [in] IInspectable *manager);
+        HRESULT GoToState([in] IInspectable *control, [in] HSTRING state, [in] boolean transitions,
+                          [out, retval] boolean *found);
+    }
+    [uuid(f6790987-e6e5-47f2-92c6-eccce4ba159a)]
+    interface IComponentConnector : IInspectable
+    {
+        HRESULT Connect([in] INT32 id, [in] IInspectable *target);
+    }
+    [uuid(dc8f368b-eccc-498e-b139-91142254d7ae)]
+    interface IComponentConnector2 : IInspectable
+    { HRESULT GetBindingConnector([in] INT32 id, [in] IInspectable *target, [out, retval] Wine.Xaml.IComponentConnector **value); }
+    [uuid(c81c2720-5c52-4bbe-a199-2b1e34f00f70)] interface IFrameworkElement3 : IInspectable
+    { HRESULT add_Loading([in] IUnknown *handler, [out, retval] EventRegistrationToken *token); HRESULT remove_Loading([in] EventRegistrationToken token); }
+    [uuid(c229f252-dede-5d42-a01a-8479d56a7d2f)]
+    delegate HRESULT FrameworkElementLoadingHandler([in] IInspectable *sender, [in] IInspectable *args);
+    [uuid(4f33a9a0-5cf4-47a4-b16f-d7faaf17457e)]
+    interface IPropertyChangedEventArgs : IInspectable
+    {
+        [propget] HRESULT PropertyName([out, retval] HSTRING *value);
+    }
+    [uuid(6dcc9c03-e0c7-4eee-8ea9-37e3406eeb1c)]
+    interface IPropertyChangedEventArgsFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] HSTRING name, [in] IInspectable *outer, [out] IInspectable **inner,
+                               [out, retval] Wine.Xaml.IPropertyChangedEventArgs **instance);
+    }
+    typedef struct XamlThickness { DOUBLE left; DOUBLE top; DOUBLE right; DOUBLE bottom; } XamlThickness;
+    typedef struct XamlCornerRadius { DOUBLE top_left; DOUBLE top_right; DOUBLE bottom_right; DOUBLE bottom_left; } XamlCornerRadius;
+    typedef struct XamlFontWeight { UINT16 weight; } XamlFontWeight;
+    [uuid(d4d61391-39ac-4950-9166-3606c264418b)] interface IFontIcon : IInspectable
+    {
+        [propget] HRESULT Glyph([out, retval] HSTRING *value); [propput] HRESULT Glyph([in] HSTRING value);
+        [propget] HRESULT FontSize([out, retval] DOUBLE *value); [propput] HRESULT FontSize([in] DOUBLE value);
+        [propget] HRESULT FontFamily([out, retval] IInspectable **value); [propput] HRESULT FontFamily([in] IInspectable *value);
+        [propget] HRESULT FontWeight([out, retval] Wine.Xaml.XamlFontWeight *value); [propput] HRESULT FontWeight([in] Wine.Xaml.XamlFontWeight value);
+        [propget] HRESULT FontStyle([out, retval] INT32 *value); [propput] HRESULT FontStyle([in] INT32 value);
+    }
+    typedef struct XamlColor { BYTE a; BYTE r; BYTE g; BYTE b; } XamlColor;
+    typedef struct XamlGridLength { DOUBLE value; INT32 unit; } XamlGridLength;
+    [uuid(3c7c9896-ea46-5cb9-acdd-386b40925354)] interface IAudioDeviceTypeReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] INT32 *value);
+    }
+    [uuid(18566c9b-617c-5e5c-b862-c9f4b7ecf1f0)] interface IStereoRenderReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] INT32 *value);
+    }
+    [uuid(f1070b9f-bbac-5243-ab00-963060052d73)] interface IStretchReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] INT32 *value);
+    }
+    [uuid(c9227a76-bd03-59d8-86f2-eea86e23cc26)] interface IMediaStateReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] INT32 *value);
+    }
+    [uuid(b91e7bbf-8e92-560e-bb0b-f9e1840b8cf0)] interface IStereoPackingReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] INT32 *value);
+    }
+    [uuid(90a14560-36fb-57e5-b875-b1a77935e812)] interface IAudioCategoryReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] INT32 *value);
+    }
+    [uuid(c19bf229-815a-5cbd-a506-e31f9b67e317)] interface IVisibilityReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] INT32 *value);
+    }
+    [uuid(a19f7ba8-d8cd-5df2-ab44-fefd26644484)]
+    interface IThicknessReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] Wine.Xaml.XamlThickness *value);
+    }
+    [uuid(96d922e6-a7ca-5c21-b9f7-e4504e8c7112)]
+    interface ICornerRadiusReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] Wine.Xaml.XamlCornerRadius *value);
+    }
+    [uuid(ab8e5d11-b0c1-5a21-95ae-f16bf3a37624)]
+    interface IColorReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] Wine.Xaml.XamlColor *value);
+    }
+    [uuid(b5ecd72b-991b-5ec7-bacc-7ccd6bebe331)]
+    interface IGridLengthReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] Wine.Xaml.XamlGridLength *value);
+    }
+    typedef struct XamlKeyTime { INT64 duration; } XamlKeyTime;
+    [uuid(d45c1e6e-3594-460e-981a-32271bd3aa06)] interface IStoryboard : IInspectable
+    {
+        [propget] HRESULT Children([out, retval] IInspectable **value);
+        HRESULT Seek([in] INT64 offset); HRESULT Stop(); HRESULT Begin(); HRESULT Pause(); HRESULT Resume();
+        HRESULT GetCurrentState([out, retval] INT32 *value); HRESULT CurrentTime([out, retval] INT64 *value);
+        HRESULT SeekAlignedToLastTick([in] INT64 offset); HRESULT SkipToFill();
+    }
+    typedef struct XamlDuration { INT64 duration; INT32 type; } XamlDuration;
+    [uuid(47bd7ff2-5295-57bb-9212-2b0b8692aa13)] interface IDurationReference : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] Wine.Xaml.XamlDuration *value);
+    }
+    typedef struct XamlRepeatBehavior { DOUBLE count; INT64 duration; INT32 type; } XamlRepeatBehavior;
+    [uuid(0bc465dc-be4d-4d0d-9549-2208b715f40d)] interface ITimeline : IInspectable
+    {
+        [propget] HRESULT AutoReverse([out, retval] boolean *value); [propput] HRESULT AutoReverse([in] boolean value);
+        [propget] HRESULT BeginTime([out, retval] IInspectable **value); [propput] HRESULT BeginTime([in] IInspectable *value);
+        [propget] HRESULT Duration([out, retval] Wine.Xaml.XamlDuration *value); [propput] HRESULT Duration([in] Wine.Xaml.XamlDuration value);
+        [propget] HRESULT SpeedRatio([out, retval] DOUBLE *value); [propput] HRESULT SpeedRatio([in] DOUBLE value);
+        [propget] HRESULT FillBehavior([out, retval] INT32 *value); [propput] HRESULT FillBehavior([in] INT32 value);
+        [propget] HRESULT RepeatBehavior([out, retval] Wine.Xaml.XamlRepeatBehavior *value); [propput] HRESULT RepeatBehavior([in] Wine.Xaml.XamlRepeatBehavior value);
+        HRESULT AddCompleted([in] IInspectable *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT RemoveCompleted([in] EventRegistrationToken token);
+    }
+    [uuid(4fee628f-bfee-4f75-83c2-a93b39488473)] interface IDoubleAnimationUsingKeyFrames : IInspectable
+    {
+        [propget] HRESULT KeyFrames([out, retval] IInspectable **value);
+        [propget] HRESULT EnableDependentAnimation([out, retval] boolean *value);
+        [propput] HRESULT EnableDependentAnimation([in] boolean value);
+    }
+    [uuid(674456fd-e81e-4f4e-b4ad-0acfed9ecd68)] interface IDoubleKeyFrame : IInspectable
+    {
+        [propget] HRESULT Value([out, retval] DOUBLE *value); [propput] HRESULT Value([in] DOUBLE value);
+        [propget] HRESULT KeyTime([out, retval] Wine.Xaml.XamlKeyTime *value); [propput] HRESULT KeyTime([in] Wine.Xaml.XamlKeyTime value);
+    }
+    [uuid(965adb8d-9a54-4108-b4ff-b5a5212cb338)] interface IEasingDoubleKeyFrame : IInspectable
+    { [propget] HRESULT EasingFunction([out, retval] IInspectable **value); [propput] HRESULT EasingFunction([in] IInspectable *value); }
+    [uuid(7cb9e41d-f0bb-4bca-9da5-9ba3a11734c4)] interface IExponentialEase : IInspectable
+    { [propget] HRESULT Exponent([out, retval] DOUBLE *value); [propput] HRESULT Exponent([in] DOUBLE value); }
+    [uuid(c108383f-2c02-4151-8ecd-68ddaa3f0d9b)] interface IEasingFunctionBase : IInspectable
+    { [propget] HRESULT EasingMode([out, retval] INT32 *value); [propput] HRESULT EasingMode([in] INT32 value); HRESULT Ease([in] DOUBLE time, [out, retval] DOUBLE *value); }
+    [uuid(2005c7f9-c7d7-521b-a81c-2c9dad77a9e8)]
+    interface ITimelineVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index);
+        HRESULT Append([in] IInspectable *value);
+        HRESULT RemoveAtEnd();
+        HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity), length_is(*actual)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    [uuid(d7cbde22-86bf-572f-8473-079d15076c3e)]
+    interface IDoubleKeyFrameVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index);
+        HRESULT Append([in] IInspectable *value);
+        HRESULT RemoveAtEnd();
+        HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity), length_is(*actual)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    [uuid(07698c09-a8e3-419a-a01d-7410a0ae8ec8)]
+    interface IEntranceThemeTransition : IInspectable
+    {
+        [propget] HRESULT FromHorizontalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT FromHorizontalOffset([in] DOUBLE value);
+        [propget] HRESULT FromVerticalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT FromVerticalOffset([in] DOUBLE value);
+        [propget] HRESULT IsStaggeringEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsStaggeringEnabled([in] boolean value);
+    }
+    [uuid(88329b82-98f3-455a-ac53-2e7083b6e22c)]
+    interface IRepositionThemeTransition : IInspectable {}
+    [uuid(e798571f-7e3e-5e1a-aa55-cbc93b83f821)]
+    interface ITransitionVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index);
+        HRESULT Append([in] IInspectable *value);
+        HRESULT RemoveAtEnd();
+        HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity), length_is(*actual)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    [uuid(33422da4-24f3-5b52-9e8d-11dd71f08bb1)]
+    interface IGradientStopVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index);
+        HRESULT Append([in] IInspectable *value);
+        HRESULT RemoveAtEnd();
+        HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity), length_is(*actual)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    [uuid(7a4774c9-a6a3-4b30-8ff1-9081d70e9a5c)] interface ISymbolIcon : IInspectable
+    { [propget] HRESULT Symbol([out, retval] INT32 *value); [propput] HRESULT Symbol([in] INT32 value); }
+    [uuid(9af0803b-d04c-467a-bbd5-9b81f02d9a56)] interface IIconElement : IInspectable
+    { [propget] HRESULT Foreground([out, retval] IInspectable **value); [propput] HRESULT Foreground([in] IInspectable *value); }
+    [uuid(f9b56047-8da6-4730-9208-144125c6b396)] interface IMenuFlyoutItemBase : IInspectable {}
+    [uuid(160775cf-b598-44af-a488-c3ce2af6d3f0)] interface IMenuFlyoutItem : IInspectable
+    {
+        [propget] HRESULT Text([out, retval] HSTRING *value); [propput] HRESULT Text([in] HSTRING value);
+        [propget] HRESULT Command([out, retval] IInspectable **value); [propput] HRESULT Command([in] IInspectable *value);
+        [propget] HRESULT CommandParameter([out, retval] IInspectable **value); [propput] HRESULT CommandParameter([in] IInspectable *value);
+        HRESULT AddClick([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemoveClick([in] EventRegistrationToken token);
+    }
+    [uuid(0ae266eb-028c-4423-a8e3-989fd9dd7126)] interface IMenuFlyoutItem2 : IInspectable
+    { [propget] HRESULT Icon([out, retval] IInspectable **value); [propput] HRESULT Icon([in] IInspectable *value); }
+    [uuid(ad3210f1-985b-4171-bbba-67bcc729649b)] interface IMenuFlyout : IInspectable
+    { [propget] HRESULT Items([out, retval] IInspectable **value); [propget] HRESULT MenuFlyoutPresenterStyle([out, retval] IInspectable **value); [propput] HRESULT MenuFlyoutPresenterStyle([in] IInspectable *value); }
+    [uuid(f7f1c37b-b4df-5128-a476-fc8399bc10af)] interface IMenuFlyoutItemVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value); [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value); HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value); HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index); HRESULT Append([in] IInspectable *value); HRESULT RemoveAtEnd(); HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity), length_is(*actual)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    [uuid(a4764371-a502-47a3-915e-4aa096daf87f)] interface IPivotItem : IInspectable
+    { [propget] HRESULT Header([out, retval] IInspectable **value); [propput] HRESULT Header([in] IInspectable *value); }
+    [uuid(103e9b13-3400-4a16-90b9-6912bf06974e)] interface IPivot : IInspectable
+    {
+        [propget] HRESULT Title([out, retval] IInspectable **value); [propput] HRESULT Title([in] IInspectable *value);
+        [propget] HRESULT TitleTemplate([out, retval] IInspectable **value); [propput] HRESULT TitleTemplate([in] IInspectable *value);
+        [propget] HRESULT HeaderTemplate([out, retval] IInspectable **value); [propput] HRESULT HeaderTemplate([in] IInspectable *value);
+        [propget] HRESULT SelectedIndex([out, retval] INT32 *value); [propput] HRESULT SelectedIndex([in] INT32 value);
+        [propget] HRESULT SelectedItem([out, retval] IInspectable **value); [propput] HRESULT SelectedItem([in] IInspectable *value);
+        [propget] HRESULT IsLocked([out, retval] boolean *value); [propput] HRESULT IsLocked([in] boolean value);
+        HRESULT AddSelectionChanged([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemoveSelectionChanged([in] EventRegistrationToken token);
+        HRESULT AddPivotItemLoading([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemovePivotItemLoading([in] EventRegistrationToken token);
+        HRESULT AddPivotItemLoaded([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemovePivotItemLoaded([in] EventRegistrationToken token);
+        HRESULT AddPivotItemUnloading([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemovePivotItemUnloading([in] EventRegistrationToken token);
+        HRESULT AddPivotItemUnloaded([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemovePivotItemUnloaded([in] EventRegistrationToken token);
+    }
+    [uuid(67ef17e1-fe37-474f-9e97-3b5e0b30f2df)] interface IButtonBaseStatics : IInspectable
+    {
+        [propget] HRESULT ClickModeProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsPointerOverProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsPressedProperty([out, retval] IInspectable **value);
+        [propget] HRESULT CommandProperty([out, retval] IInspectable **value);
+        [propget] HRESULT CommandParameterProperty([out, retval] IInspectable **value);
+    }
+    [uuid(da007e54-b3c2-4b9a-aa8e-d3f071262b97)] interface IFrameworkElementOverrides : IInspectable
+    {
+        HRESULT MeasureOverride([in] Windows.Foundation.Size available, [out, retval] Windows.Foundation.Size *result);
+        HRESULT ArrangeOverride([in] Windows.Foundation.Size final_size, [out, retval] Windows.Foundation.Size *result);
+        HRESULT OnApplyTemplate();
+    }
+    [uuid(e6f2fef0-0712-487f-b313-f300b8d79aa1)] interface IValueConverter : IInspectable
+    {
+        HRESULT Convert([in] IInspectable *value, [in] Windows.UI.Xaml.Interop.TypeName target, [in] IInspectable *parameter, [in] HSTRING language, [out, retval] IInspectable **result);
+        HRESULT ConvertBack([in] IInspectable *value, [in] Windows.UI.Xaml.Interop.TypeName target, [in] IInspectable *parameter, [in] HSTRING language, [out, retval] IInspectable **result);
+    }
+    [uuid(e5af3542-ca67-4081-995b-709dd13792df)] interface IXamlCommand : IInspectable
+    {
+        HRESULT AddCanExecuteChanged([in] IUnknown *handler, [out] EventRegistrationToken *token);
+        HRESULT RemoveCanExecuteChanged([in] EventRegistrationToken token);
+        HRESULT CanExecute([in] IInspectable *parameter, [out, retval] boolean *result);
+        HRESULT Execute([in] IInspectable *parameter);
+    }
+    [uuid(30da92c0-23e8-42a0-ae7c-734a0e5d2782)] interface ICustomProperty : IInspectable
+    {
+        [propget] HRESULT Type([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        HRESULT GetValue([in] IInspectable *target, [out, retval] IInspectable **result);
+        HRESULT SetValue([in] IInspectable *target, [in] IInspectable *value);
+        HRESULT GetIndexedValue([in] IInspectable *target, [in] IInspectable *index, [out, retval] IInspectable **result);
+        HRESULT SetIndexedValue([in] IInspectable *target, [in] IInspectable *value, [in] IInspectable *index);
+        [propget] HRESULT CanWrite([out, retval] boolean *value); [propget] HRESULT CanRead([out, retval] boolean *value);
+    }
+    [uuid(7c925755-3e48-42b4-8677-76372267033f)] interface ICustomPropertyProvider : IInspectable
+    {
+        HRESULT GetCustomProperty([in] HSTRING name, [out, retval] Wine.Xaml.ICustomProperty **result);
+        HRESULT GetIndexedProperty([in] HSTRING name, [in] Windows.UI.Xaml.Interop.TypeName type, [out, retval] Wine.Xaml.ICustomProperty **result);
+        HRESULT GetStringRepresentation([out, retval] HSTRING *result);
+        [propget] HRESULT Type([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+    }
+    [uuid(3f7a0c6b-d00f-4730-8c1d-48e16c46f9ca)] interface IXamlBinding : IInspectable
+    {
+        [propget] HRESULT Path([out, retval] IInspectable **value); [propput] HRESULT Path([in] IInspectable *value);
+        [propget] HRESULT Mode([out, retval] INT32 *value); [propput] HRESULT Mode([in] INT32 value);
+        [propget] HRESULT Source([out, retval] IInspectable **value); [propput] HRESULT Source([in] IInspectable *value);
+        [propget] HRESULT RelativeSource([out, retval] IInspectable **value); [propput] HRESULT RelativeSource([in] IInspectable *value);
+        [propget] HRESULT ElementName([out, retval] HSTRING *value); [propput] HRESULT ElementName([in] HSTRING value);
+        [propget] HRESULT Converter([out, retval] IInspectable **value); [propput] HRESULT Converter([in] IInspectable *value);
+        [propget] HRESULT ConverterParameter([out, retval] IInspectable **value); [propput] HRESULT ConverterParameter([in] IInspectable *value);
+        [propget] HRESULT ConverterLanguage([out, retval] HSTRING *value); [propput] HRESULT ConverterLanguage([in] HSTRING value);
+    }
+    [uuid(7de5d75f-4415-429f-b523-699bdb8c30db)] interface IToolTip : IInspectable
+    {
+        [propget] HRESULT HorizontalOffset([out, retval] DOUBLE *value); [propput] HRESULT HorizontalOffset([in] DOUBLE value);
+        [propget] HRESULT IsOpen([out, retval] boolean *value); [propput] HRESULT IsOpen([in] boolean value);
+        [propget] HRESULT Placement([out, retval] INT32 *value); [propput] HRESULT Placement([in] INT32 value);
+        [propget] HRESULT PlacementTarget([out, retval] IInspectable **value); [propput] HRESULT PlacementTarget([in] IInspectable *value);
+        [propget] HRESULT VerticalOffset([out, retval] DOUBLE *value); [propput] HRESULT VerticalOffset([in] DOUBLE value);
+        [propget] HRESULT TemplateSettings([out, retval] IInspectable **value);
+        HRESULT add_Closed([in] IUnknown *handler, [out, retval] EventRegistrationToken *token); HRESULT remove_Closed([in] EventRegistrationToken token);
+        HRESULT add_Opened([in] IUnknown *handler, [out, retval] EventRegistrationToken *token); HRESULT remove_Opened([in] EventRegistrationToken token);
+    }
+    [uuid(89839403-b538-49e3-a430-3ac037dc6fe0)] interface IToolTipFactory : IInspectable
+    { HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] Wine.Xaml.IToolTip **value); }
+    [uuid(2397ce84-2822-483a-b499-d0f031e06c6b)] interface IRelativeSource : IInspectable
+    {
+        [propget] HRESULT Mode([out, retval] INT32 *value);
+        [propput] HRESULT Mode([in] INT32 value);
+    }
+    [uuid(ef8392cd-446e-4f93-aacb-9b1255577460)] interface IRelativeSourceFactory : IInspectable
+    { HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] Wine.Xaml.IRelativeSource **value); }
+    [uuid(ff42bb08-c39e-4f7e-8434-a1569083883c)] interface IBindingFactory : IInspectable
+    { HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] Wine.Xaml.IXamlBinding **value); }
+    [uuid(300e5d8a-1ff3-4d2c-95ec-27f81debacb8)] interface IPropertyPath : IInspectable
+    { [propget] HRESULT Path([out, retval] HSTRING *value); }
+    [uuid(4e4cdf99-9826-4e56-847c-ca055f162905)] interface IPropertyPathFactory : IInspectable
+    { HRESULT CreateInstance([in] HSTRING path, [out, retval] IInspectable **value); }
+    [uuid(6584ebdf-cbc7-4e19-843a-a14f24a793ea)] interface IFlyout : IInspectable
+    {
+        [propget] HRESULT Content([out, retval] IInspectable **value); [propput] HRESULT Content([in] IInspectable *value);
+        [propget] HRESULT FlyoutPresenterStyle([out, retval] IInspectable **value); [propput] HRESULT FlyoutPresenterStyle([in] IInspectable *value);
+    }
+    [uuid(723eea0b-d12e-430d-a9f0-9bb32bbf9913)] interface IFlyoutBase : IInspectable
+    {
+        [propget] HRESULT Placement([out, retval] INT32 *value); [propput] HRESULT Placement([in] INT32 value);
+        HRESULT AddOpened([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemoveOpened([in] EventRegistrationToken token);
+        HRESULT AddClosed([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemoveClosed([in] EventRegistrationToken token);
+        HRESULT AddOpening([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemoveOpening([in] EventRegistrationToken token);
+        HRESULT ShowAt([in] IInspectable *target); HRESULT Hide();
+    }
+    [uuid(f82b435e-65b3-41c6-a9e2-77b67bc4c00c)] interface IFlyoutBase2 : IInspectable
+    {
+        [propget] HRESULT Target([out, retval] IInspectable **value);
+        [propget] HRESULT AllowFocusOnInteraction([out, retval] boolean *value); [propput] HRESULT AllowFocusOnInteraction([in] boolean value);
+        [propget] HRESULT LightDismissOverlayMode([out, retval] INT32 *value); [propput] HRESULT LightDismissOverlayMode([in] INT32 value);
+        [propget] HRESULT AllowFocusWhenDisabled([out, retval] boolean *value); [propput] HRESULT AllowFocusWhenDisabled([in] boolean value);
+        [propget] HRESULT ElementSoundMode([out, retval] INT32 *value); [propput] HRESULT ElementSoundMode([in] INT32 value);
+        HRESULT AddClosing([in] IUnknown *handler, [out] EventRegistrationToken *token); HRESULT RemoveClosing([in] EventRegistrationToken token);
+    }
+    [uuid(62418240-e6d3-4705-a1dc-39156456ee29)]
+    interface IPopup : IInspectable
+    {
+        [propget] HRESULT Child([out, retval] IInspectable **value);
+        [propput] HRESULT Child([in] IInspectable *value);
+        [propget] HRESULT IsOpen([out, retval] boolean *value);
+        [propput] HRESULT IsOpen([in] boolean value);
+        [propget] HRESULT HorizontalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT HorizontalOffset([in] DOUBLE value);
+        [propget] HRESULT VerticalOffset([out, retval] DOUBLE *value);
+        [propput] HRESULT VerticalOffset([in] DOUBLE value);
+        [propget] HRESULT ChildTransitions([out, retval] IInspectable **value);
+        [propput] HRESULT ChildTransitions([in] IInspectable *value);
+        [propget] HRESULT IsLightDismissEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsLightDismissEnabled([in] boolean value);
+        HRESULT add_Opened([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Opened([in] EventRegistrationToken token);
+        HRESULT add_Closed([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Closed([in] EventRegistrationToken token);
+    }
+    [uuid(92e6181e-19ae-465a-9b3c-a71ee9ea7420)]
+    interface IKeyboardAccelerator : IInspectable
+    {
+        [propget] HRESULT Key([out, retval] INT32 *value);
+        [propput] HRESULT Key([in] INT32 value);
+        [propget] HRESULT Modifiers([out, retval] INT32 *value);
+        [propput] HRESULT Modifiers([in] INT32 value);
+        [propget] HRESULT IsEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsEnabled([in] boolean value);
+        [propget] HRESULT ScopeOwner([out, retval] IInspectable **value);
+        [propput] HRESULT ScopeOwner([in] IInspectable *value);
+        HRESULT add_Invoked([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Invoked([in] EventRegistrationToken token);
+    }
+    [uuid(e4927feb-1e4a-5be3-bda3-62cf4e520258)]
+    interface IKeyboardAcceleratorVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index);
+        HRESULT Append([in] IInspectable *value);
+        HRESULT RemoveAtEnd();
+        HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity), length_is(*actual)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    [uuid(fd104460-2e15-4ba3-8b8f-fa693a4161e9)]
+    interface IGrid : IInspectable
+    {
+        [propget] HRESULT RowDefinitions([out, retval] IInspectable **value);
+        [propget] HRESULT ColumnDefinitions([out, retval] IInspectable **value);
+    }
+    [uuid(f76efa41-380e-45db-be87-9e1326ba4b57)]
+    interface IGrid2 : IInspectable
+    {
+        [propget] HRESULT BorderBrush([out, retval] IInspectable **value); [propput] HRESULT BorderBrush([in] IInspectable *value);
+        [propget] HRESULT BorderThickness([out, retval] Wine.Xaml.XamlThickness *value); [propput] HRESULT BorderThickness([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT CornerRadius([out, retval] Wine.Xaml.XamlCornerRadius *value); [propput] HRESULT CornerRadius([in] Wine.Xaml.XamlCornerRadius value);
+        [propget] HRESULT Padding([out, retval] Wine.Xaml.XamlThickness *value); [propput] HRESULT Padding([in] Wine.Xaml.XamlThickness value);
+    }
+    [uuid(797c4539-45bd-4633-a044-bfb02ef5170f)]
+    interface IBorder : IInspectable
+    {
+        [propget] HRESULT BorderBrush([out, retval] IInspectable **value);
+        [propput] HRESULT BorderBrush([in] IInspectable *value);
+        [propget] HRESULT BorderThickness([out, retval] Wine.Xaml.XamlThickness *value);
+        [propput] HRESULT BorderThickness([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT Background([out, retval] IInspectable **value);
+        [propput] HRESULT Background([in] IInspectable *value);
+        [propget] HRESULT CornerRadius([out, retval] Wine.Xaml.XamlCornerRadius *value);
+        [propput] HRESULT CornerRadius([in] Wine.Xaml.XamlCornerRadius value);
+        [propget] HRESULT Padding([out, retval] Wine.Xaml.XamlThickness *value);
+        [propput] HRESULT Padding([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT Child([out, retval] IInspectable **value);
+        [propput] HRESULT Child([in] IInspectable *value);
+        [propget] HRESULT ChildTransitions([out, retval] IInspectable **value);
+        [propput] HRESULT ChildTransitions([in] IInspectable *value);
+    }
+    [uuid(f7f1b229-f024-467f-970a-7e705615db7b)]
+    interface IColumnDefinition : IInspectable
+    {
+        [propget] HRESULT Width([out, retval] Wine.Xaml.XamlGridLength *value);
+        [propput] HRESULT Width([in] Wine.Xaml.XamlGridLength value);
+        [propget] HRESULT MaxWidth([out, retval] DOUBLE *value);
+        [propput] HRESULT MaxWidth([in] DOUBLE value);
+        [propget] HRESULT MinWidth([out, retval] DOUBLE *value);
+        [propput] HRESULT MinWidth([in] DOUBLE value);
+        [propget] HRESULT ActualWidth([out, retval] DOUBLE *value);
+    }
+    [uuid(4abae829-d80c-4a5e-a48c-f8b3d3b6533d)]
+    interface IRowDefinition : IInspectable
+    {
+        [propget] HRESULT Height([out, retval] Wine.Xaml.XamlGridLength *value);
+        [propput] HRESULT Height([in] Wine.Xaml.XamlGridLength value);
+        [propget] HRESULT MaxHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT MaxHeight([in] DOUBLE value);
+        [propget] HRESULT MinHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT MinHeight([in] DOUBLE value);
+        [propget] HRESULT ActualHeight([out, retval] DOUBLE *value);
+    }
+
+    [uuid(c4a9f225-9db7-4a7d-b6d1-f74edb9293c2)]
+    interface IStyle : IInspectable
+    {
+        [propget] HRESULT IsSealed([out, retval] boolean *value);
+        [propget] HRESULT Setters([out, retval] IInspectable **value);
+        [propget] HRESULT TargetType([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+        [propput] HRESULT TargetType([in] Windows.UI.Xaml.Interop.TypeName value);
+        [propget] HRESULT BasedOn([out, retval] Wine.Xaml.IStyle **value);
+        [propput] HRESULT BasedOn([in] Wine.Xaml.IStyle *value);
+        HRESULT Seal();
+    }
+    [uuid(a907d496-46a0-4cd7-8dbe-f9a581df60b1)]
+    interface IDataTemplateSelector : IInspectable
+    {
+        HRESULT SelectTemplate([in] IInspectable *item, [in] IInspectable *container, [out, retval] IInspectable **value);
+    }
+    [uuid(511baad0-210a-457d-9521-433d2b11b7d2)]
+    interface IDataTemplateSelectorFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] Wine.Xaml.IDataTemplateSelector **instance);
+    }
+    [uuid(2d162925-5966-4bfa-8638-4d345689f6cf)]
+    interface IDataTemplateSelectorOverrides : IInspectable
+    {
+        HRESULT SelectTemplateCore([in] IInspectable *item, [in] IInspectable *container, [out, retval] IInspectable **value);
+    }
+    [uuid(a7a69ec9-ea35-4679-bf29-f4f09286d314)]
+    interface IUserControl : IInspectable
+    {
+        [propget] HRESULT Content([out, retval] IInspectable **value);
+        [propput] HRESULT Content([in] IInspectable *value);
+    }
+    [uuid(38b1ed92-a28a-4972-93df-f4f759b8afd2)]
+    interface IUserControlFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] Wine.Xaml.IUserControl **instance);
+    }
+    [uuid(b12b1d5a-6419-4e16-b212-a45336b75778)]
+    interface IControlFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] IInspectable **instance);
+    }
+    [uuid(ab017b19-196e-4ed5-a27f-55c58fb1673f)]
+    interface IContentControlFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] IInspectable **instance);
+    }
+    [uuid(495b7402-9af3-4e50-aa90-03388f3086d2)]
+    interface IImage : IInspectable
+    {
+        [propget] HRESULT Source([out, retval] IInspectable **value);
+        [propput] HRESULT Source([in] IInspectable *value);
+        [propget] HRESULT Stretch([out, retval] INT32 *value);
+        [propput] HRESULT Stretch([in] INT32 value);
+        [propget] HRESULT NineGrid([out, retval] Wine.Xaml.XamlThickness *value);
+        [propput] HRESULT NineGrid([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT PlayToSource([out, retval] IInspectable **value);
+        HRESULT add_ImageFailed([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_ImageFailed([in] EventRegistrationToken token);
+        HRESULT add_ImageOpened([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_ImageOpened([in] EventRegistrationToken token);
+    }
+    [uuid(79fde5b4-cd37-491c-8845-daf472defff6)]
+    interface IContentPresenter : IInspectable
+    {
+        [propget] HRESULT Content([out, retval] IInspectable **value);
+        [propput] HRESULT Content([in] IInspectable *value);
+        [propget] HRESULT ContentTemplate([out, retval] IInspectable **value);
+        [propput] HRESULT ContentTemplate([in] IInspectable *value);
+        [propget] HRESULT ContentTemplateSelector([out, retval] IInspectable **value);
+        [propput] HRESULT ContentTemplateSelector([in] IInspectable *value);
+        [propget] HRESULT ContentTransitions([out, retval] IInspectable **value);
+        [propput] HRESULT ContentTransitions([in] IInspectable *value);
+        [propget] HRESULT FontSize([out, retval] DOUBLE *value);
+        [propput] HRESULT FontSize([in] DOUBLE value);
+        [propget] HRESULT FontFamily([out, retval] IInspectable **value);
+        [propput] HRESULT FontFamily([in] IInspectable *value);
+        [propget] HRESULT FontWeight([out, retval] Wine.Xaml.XamlFontWeight *value);
+        [propput] HRESULT FontWeight([in] Wine.Xaml.XamlFontWeight value);
+        [propget] HRESULT FontStyle([out, retval] INT32 *value);
+        [propput] HRESULT FontStyle([in] INT32 value);
+        [propget] HRESULT FontStretch([out, retval] INT32 *value);
+        [propput] HRESULT FontStretch([in] INT32 value);
+        [propget] HRESULT CharacterSpacing([out, retval] INT32 *value);
+        [propput] HRESULT CharacterSpacing([in] INT32 value);
+        [propget] HRESULT Foreground([out, retval] IInspectable **value);
+        [propput] HRESULT Foreground([in] IInspectable *value);
+    }
+    [uuid(3550dbe1-e561-5934-a3ef-7db8bf6e3b45)]
+    interface IControl7 : IInspectable
+    {
+        [propget] HRESULT BackgroundSizing([out, retval] INT32 *value);
+        [propput] HRESULT BackgroundSizing([in] INT32 value);
+        [propget] HRESULT CornerRadius([out, retval] Wine.Xaml.XamlCornerRadius *value);
+        [propput] HRESULT CornerRadius([in] Wine.Xaml.XamlCornerRadius value);
+    }
+    [uuid(d248970c-b785-5e7f-9c11-8a6cd3d5929b)]
+    interface IContentPresenter5 : IInspectable
+    {
+        [propget] HRESULT BackgroundTransition([out, retval] IInspectable **value);
+        [propput] HRESULT BackgroundTransition([in] IInspectable *value);
+        [propget] HRESULT BackgroundSizing([out, retval] INT32 *value);
+        [propput] HRESULT BackgroundSizing([in] INT32 value);
+    }
+    [uuid(997b1b17-3bf8-432b-8fd9-68c7bab21f9d)]
+    interface IContentPresenter4 : IInspectable
+    {
+        [propget] HRESULT TextWrapping([out, retval] INT32 *value);
+        [propput] HRESULT TextWrapping([in] INT32 value);
+        [propget] HRESULT MaxLines([out, retval] INT32 *value);
+        [propput] HRESULT MaxLines([in] INT32 value);
+        [propget] HRESULT LineStackingStrategy([out, retval] INT32 *value);
+        [propput] HRESULT LineStackingStrategy([in] INT32 value);
+        [propget] HRESULT LineHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT LineHeight([in] DOUBLE value);
+        [propget] HRESULT BorderBrush([out, retval] IInspectable **value);
+        [propput] HRESULT BorderBrush([in] IInspectable *value);
+        [propget] HRESULT BorderThickness([out, retval] Wine.Xaml.XamlThickness *value);
+        [propput] HRESULT BorderThickness([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT CornerRadius([out, retval] Wine.Xaml.XamlCornerRadius *value);
+        [propput] HRESULT CornerRadius([in] Wine.Xaml.XamlCornerRadius value);
+        [propget] HRESULT Padding([out, retval] Wine.Xaml.XamlThickness *value);
+        [propput] HRESULT Padding([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT Background([out, retval] IInspectable **value);
+        [propput] HRESULT Background([in] IInspectable *value);
+        [propget] HRESULT HorizontalContentAlignment([out, retval] INT32 *value);
+        [propput] HRESULT HorizontalContentAlignment([in] INT32 value);
+        [propget] HRESULT VerticalContentAlignment([out, retval] INT32 *value);
+        [propput] HRESULT VerticalContentAlignment([in] INT32 value);
+    }
+    [uuid(4df74078-bfd6-4ed1-9682-d2fd8bf2fe6f)]
+    interface ITransform : IInspectable {}
+    [uuid(c8a4385b-f24a-4701-a265-a78846f142b9)] interface ICompositeTransform : IInspectable
+    {
+        [propget] HRESULT CenterX([out, retval] DOUBLE *value); [propput] HRESULT CenterX([in] DOUBLE value);
+        [propget] HRESULT CenterY([out, retval] DOUBLE *value); [propput] HRESULT CenterY([in] DOUBLE value);
+        [propget] HRESULT ScaleX([out, retval] DOUBLE *value); [propput] HRESULT ScaleX([in] DOUBLE value);
+        [propget] HRESULT ScaleY([out, retval] DOUBLE *value); [propput] HRESULT ScaleY([in] DOUBLE value);
+        [propget] HRESULT SkewX([out, retval] DOUBLE *value); [propput] HRESULT SkewX([in] DOUBLE value);
+        [propget] HRESULT SkewY([out, retval] DOUBLE *value); [propput] HRESULT SkewY([in] DOUBLE value);
+        [propget] HRESULT Rotation([out, retval] DOUBLE *value); [propput] HRESULT Rotation([in] DOUBLE value);
+        [propget] HRESULT TranslateX([out, retval] DOUBLE *value); [propput] HRESULT TranslateX([in] DOUBLE value);
+        [propget] HRESULT TranslateY([out, retval] DOUBLE *value); [propput] HRESULT TranslateY([in] DOUBLE value);
+    }
+    [uuid(ed67f18d-936e-43ab-929a-e9cd0a511e52)]
+    interface IScaleTransform : IInspectable
+    {
+        [propget] HRESULT CenterX([out, retval] DOUBLE *value);
+        [propput] HRESULT CenterX([in] DOUBLE value);
+        [propget] HRESULT CenterY([out, retval] DOUBLE *value);
+        [propput] HRESULT CenterY([in] DOUBLE value);
+        [propget] HRESULT ScaleX([out, retval] DOUBLE *value);
+        [propput] HRESULT ScaleX([in] DOUBLE value);
+        [propget] HRESULT ScaleY([out, retval] DOUBLE *value);
+        [propput] HRESULT ScaleY([in] DOUBLE value);
+    }
+    [uuid(665f44fe-2e59-4c4a-ab53-076a100ccd81)]
+    interface IGradientStop : IInspectable
+    {
+        [propget] HRESULT Color([out, retval] Wine.Xaml.XamlColor *value);
+        [propput] HRESULT Color([in] Wine.Xaml.XamlColor value);
+        [propget] HRESULT Offset([out, retval] DOUBLE *value);
+        [propput] HRESULT Offset([in] DOUBLE value);
+    }
+    [uuid(8e96d16b-bb84-4c6f-9dbf-9d6c5c6d9c39)]
+    interface ILinearGradientBrush : IInspectable
+    {
+        [propget] HRESULT StartPoint([out, retval] Windows.Foundation.Point *value);
+        [propput] HRESULT StartPoint([in] Windows.Foundation.Point value);
+        [propget] HRESULT EndPoint([out, retval] Windows.Foundation.Point *value);
+        [propput] HRESULT EndPoint([in] Windows.Foundation.Point value);
+    }
+    [uuid(2166e69f-935a-4191-8e3c-1c8dfdfcdc78)]
+    interface IGradientBrush : IInspectable
+    {
+        [propget] HRESULT SpreadMethod([out, retval] INT32 *value);
+        [propput] HRESULT SpreadMethod([in] INT32 value);
+        [propget] HRESULT MappingMode([out, retval] INT32 *value);
+        [propput] HRESULT MappingMode([in] INT32 value);
+        [propget] HRESULT ColorInterpolationMode([out, retval] INT32 *value);
+        [propput] HRESULT ColorInterpolationMode([in] INT32 value);
+        [propget] HRESULT GradientStops([out, retval] IInspectable **value);
+        [propput] HRESULT GradientStops([in] IInspectable *value);
+    }
+    [uuid(efd2418e-41e0-48bb-8b82-91eda1ba3fe2)]
+    interface IControlTemplate : IInspectable
+    {
+        [propget] HRESULT TargetType([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+        [propput] HRESULT TargetType([in] Windows.UI.Xaml.Interop.TypeName value);
+    }
+    [uuid(a1e254d8-a446-4a27-9a9d-a0f59e1258a5)]
+    interface IFrameworkTemplate : IInspectable {}
+    [uuid(9910aec7-8ab5-4118-9bc6-09f45a35073d)]
+    interface IDataTemplate : IInspectable
+    {
+        HRESULT LoadContent([out, retval] IInspectable **value);
+    }
+    [uuid(1ee3416d-562b-486e-9ee5-0f0cbcc8048c)]
+    interface IMarkupExtension : IInspectable {}
+    [uuid(65329c05-fb5a-4567-9d55-5cdfbada2739)]
+    interface IMarkupExtensionFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] Wine.Xaml.IMarkupExtension **instance);
+    }
+    [uuid(393779bf-b9c0-4ffb-a57f-58e7356e425f)]
+    interface IMarkupExtensionOverrides : IInspectable
+    {
+        HRESULT ProvideValue([out, retval] IInspectable **value);
+    }
+
+    [uuid(8806a321-1e06-422c-a1cc-01696559e021)]
+    interface IBrush : IInspectable
+    {
+        [propget] HRESULT Opacity([out, retval] DOUBLE *value);
+        [propput] HRESULT Opacity([in] DOUBLE value);
+        [propget] HRESULT Transform([out, retval] IInspectable **value);
+        [propput] HRESULT Transform([in] IInspectable *value);
+        [propget] HRESULT RelativeTransform([out, retval] IInspectable **value);
+        [propput] HRESULT RelativeTransform([in] IInspectable *value);
+    }
+    [uuid(92467e64-d66a-4cf4-9322-3d23b3c0c361)]
+    interface IFontFamily : IInspectable
+    {
+        [propget] HRESULT Source([out, retval] HSTRING *value);
+    }
+    [uuid(d5603377-3dae-4dcd-af09-f9498e9ec659)]
+    interface IFontFamilyFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithName([in] HSTRING name, [in] IInspectable *outer,
+                                       [out] IInspectable **inner, [out, retval] Wine.Xaml.IFontFamily **value);
+    }
+
+    [uuid(9d850850-66f3-48df-9a8f-824bd5e070af)]
+    interface ISolidColorBrush : IInspectable
+    {
+        [propget] HRESULT Color([out, retval] Wine.Xaml.XamlColor *value);
+        [propput] HRESULT Color([in] Wine.Xaml.XamlColor value);
+    }
+    [uuid(d935ce0c-86f5-4da6-8a27-b1619ef7f92b)]
+    interface ISolidColorBrushFactory : IInspectable
+    {
+        HRESULT CreateInstanceWithColor([in] Wine.Xaml.XamlColor color, [out, retval] Wine.Xaml.ISolidColorBrush **value);
+    }
+
+    [uuid(79bbcf4e-cd66-4f1b-a8b6-cd6d2977c18d)]
+    interface IAcrylicBrush : IInspectable
+    {
+        [propget] HRESULT BackgroundSource([out, retval] INT32 *value);
+        [propput] HRESULT BackgroundSource([in] INT32 value);
+        [propget] HRESULT TintColor([out, retval] Wine.Xaml.XamlColor *value);
+        [propput] HRESULT TintColor([in] Wine.Xaml.XamlColor value);
+        [propget] HRESULT TintOpacity([out, retval] DOUBLE *value);
+        [propput] HRESULT TintOpacity([in] DOUBLE value);
+        [propget] HRESULT TintTransitionDuration([out, retval] INT64 *value);
+        [propput] HRESULT TintTransitionDuration([in] INT64 value);
+        [propget] HRESULT AlwaysUseFallback([out, retval] boolean *value);
+        [propput] HRESULT AlwaysUseFallback([in] boolean value);
+    }
+    [uuid(c9645383-b19e-5ac0-86ff-3d90506dbcda)]
+    interface IAcrylicBrush2 : IInspectable
+    {
+        [propget] HRESULT TintLuminosityOpacity([out, retval] IInspectable **value);
+        [propput] HRESULT TintLuminosityOpacity([in] IInspectable *value);
+    }
+    [uuid(03e432d9-b35c-4a79-811c-c5652004da0e)]
+    interface IXamlCompositionBrushBase : IInspectable
+    {
+        [propget] HRESULT FallbackColor([out, retval] Wine.Xaml.XamlColor *value);
+        [propput] HRESULT FallbackColor([in] Wine.Xaml.XamlColor value);
+    }
+    [uuid(394f0823-2451-4ed8-bd24-488149b3428d)]
+    interface IXamlCompositionBrushBaseFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner,
+                               [out, retval] Wine.Xaml.IXamlCompositionBrushBase **value);
+    }
+    [uuid(2036a0ed-8271-4398-9019-25872093f13f)]
+    interface IRevealBrush : IInspectable
+    {
+        [propget] HRESULT Color([out, retval] Wine.Xaml.XamlColor *value); [propput] HRESULT Color([in] Wine.Xaml.XamlColor value);
+        [propget] HRESULT TargetTheme([out, retval] INT32 *value); [propput] HRESULT TargetTheme([in] INT32 value);
+        [propget] HRESULT AlwaysUseFallback([out, retval] boolean *value); [propput] HRESULT AlwaysUseFallback([in] boolean value);
+    }
+    [uuid(060ba115-c542-483c-8202-5f03331866c9)] interface IRevealBorderBrush : IInspectable {}
+    [uuid(261dcc0e-1991-4cdf-aee0-6350a3f90bb9)] interface IRevealBackgroundBrush : IInspectable {}
+    [uuid(48b20698-af06-466c-8052-93666dde0e49)] interface IStateTriggerBase : IInspectable {}
+    [uuid(3c41e253-8d14-4216-994c-f9930429f6e5)] interface IStateTriggerBaseProtected : IInspectable
+    { HRESULT SetActive([in] boolean value); }
+    [uuid(970e2c4b-bfaf-47b0-be42-c1d711bb2e9f)] interface IStateTriggerBaseFactory : IInspectable
+    { HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] Wine.Xaml.IStateTriggerBase **value); }
+
+    [uuid(b70bdc9d-1c35-462a-9b97-808d5af9f28e)]
+    interface IWindow3 : IInspectable
+    {
+        [propget] HRESULT Compositor([out, retval] IInspectable **value);
+    }
+    [uuid(d384759f-34f6-4482-8435-f552f9b24cc8)]
+    interface IWindow2 : IInspectable
+    {
+        HRESULT SetTitleBar([in] IInspectable *value);
+    }
+
+    [uuid(43e0fe10-14ec-427e-8c57-dee60df60aa8)]
+    interface IControl2 : IInspectable
+    {
+        [propget] HRESULT IsTextScaleFactorEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsTextScaleFactorEnabled([in] boolean value);
+    }
+    [uuid(077b29e4-dade-4f55-9b96-09e21b28eb1c)]
+    interface IControl3 : IInspectable
+    {
+        [propget] HRESULT UseSystemFocusVisuals([out, retval] boolean *value);
+        [propput] HRESULT UseSystemFocusVisuals([in] boolean value);
+    }
+    [uuid(a8912263-2951-4f58-a9c5-5a134eaa7f07)]
+    interface IControl : IInspectable
+    {
+        [propget] HRESULT FontSize([out, retval] DOUBLE *value);
+        [propput] HRESULT FontSize([in] DOUBLE value);
+        [propget] HRESULT FontFamily([out, retval] IInspectable **value);
+        [propput] HRESULT FontFamily([in] IInspectable *value);
+        [propget] HRESULT FontWeight([out, retval] Wine.Xaml.XamlFontWeight *value);
+        [propput] HRESULT FontWeight([in] Wine.Xaml.XamlFontWeight value);
+        [propget] HRESULT FontStyle([out, retval] INT32 *value);
+        [propput] HRESULT FontStyle([in] INT32 value);
+        [propget] HRESULT FontStretch([out, retval] INT32 *value);
+        [propput] HRESULT FontStretch([in] INT32 value);
+        [propget] HRESULT CharacterSpacing([out, retval] INT32 *value);
+        [propput] HRESULT CharacterSpacing([in] INT32 value);
+        [propget] HRESULT Foreground([out, retval] IInspectable **value);
+        [propput] HRESULT Foreground([in] IInspectable *value);
+        [propget] HRESULT IsTabStop([out, retval] boolean *value);
+        [propput] HRESULT IsTabStop([in] boolean value);
+        [propget] HRESULT IsEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsEnabled([in] boolean value);
+        [propget] HRESULT TabIndex([out, retval] INT32 *value);
+        [propput] HRESULT TabIndex([in] INT32 value);
+        [propget] HRESULT TabNavigation([out, retval] INT32 *value);
+        [propput] HRESULT TabNavigation([in] INT32 value);
+        [propget] HRESULT Template([out, retval] IInspectable **value);
+        [propput] HRESULT Template([in] IInspectable *value);
+        [propget] HRESULT Padding([out, retval] Wine.Xaml.XamlThickness *value);
+        [propput] HRESULT Padding([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT HorizontalContentAlignment([out, retval] INT32 *value);
+        [propput] HRESULT HorizontalContentAlignment([in] INT32 value);
+        [propget] HRESULT VerticalContentAlignment([out, retval] INT32 *value);
+        [propput] HRESULT VerticalContentAlignment([in] INT32 value);
+        [propget] HRESULT Background([out, retval] IInspectable **value);
+        [propput] HRESULT Background([in] IInspectable *value);
+        [propget] HRESULT BorderThickness([out, retval] Wine.Xaml.XamlThickness *value);
+        [propput] HRESULT BorderThickness([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT BorderBrush([out, retval] IInspectable **value);
+        [propput] HRESULT BorderBrush([in] IInspectable *value);
+        [propget] HRESULT FocusState([out, retval] INT32 *value);
+        HRESULT add_IsEnabledChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_IsEnabledChanged([in] EventRegistrationToken token);
+        HRESULT ApplyTemplate([out, retval] boolean *value);
+        HRESULT Focus([in] INT32 state, [out, retval] boolean *value);
+    }
+
+    [uuid(1791587a-2a7c-4981-a2d8-ab99fffc65b9)]
+    interface IControlProtected : IInspectable
+    {
+        [propget] HRESULT DefaultStyleKey([out, retval] IInspectable **value);
+        [propput] HRESULT DefaultStyleKey([in] IInspectable *value);
+        HRESULT GetTemplateChild([in] HSTRING name, [out, retval] IInspectable **value);
+    }
+    [uuid(dfa149ac-1849-445e-937c-40a9590cc076)]
+    interface IPageFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] IInspectable **instance);
+    }
+    [uuid(c4b27075-e641-453e-824d-012fc7cf95cf)]
+    interface IPage : IInspectable
+    {
+        [propget] HRESULT Frame([out, retval] IInspectable **value);
+        [propget] HRESULT NavigationCacheMode([out, retval] INT32 *value);
+        [propput] HRESULT NavigationCacheMode([in] INT32 value);
+        [propget] HRESULT TopAppBar([out, retval] IInspectable **value);
+        [propput] HRESULT TopAppBar([in] IInspectable *value);
+        [propget] HRESULT BottomAppBar([out, retval] IInspectable **value);
+        [propput] HRESULT BottomAppBar([in] IInspectable *value);
+    }
+    [uuid(b6aa9834-6691-44d1-bdf7-58820c27b0d0)]
+    interface INavigationEventArgs : IInspectable
+    {
+        [propget] HRESULT Content([out, retval] IInspectable **value);
+        [propget] HRESULT Parameter([out, retval] IInspectable **value);
+        [propget] HRESULT SourcePageType([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+        [propget] HRESULT NavigationMode([out, retval] INT32 *value);
+        [propget] HRESULT Uri([out, retval] IInspectable **value);
+        [propput] HRESULT Uri([in] IInspectable *value);
+    }
+    [uuid(230b9cb8-3419-4306-aabe-4a8e680d3627)]
+    interface IPageOverrides : IInspectable
+    {
+        HRESULT OnNavigatedFrom([in] Wine.Xaml.INavigationEventArgs *args);
+        HRESULT OnNavigatedTo([in] Wine.Xaml.INavigationEventArgs *args);
+        HRESULT OnNavigatingFrom([in] IInspectable *args);
+    }
+
+    [uuid(02ee93d4-448e-469e-9799-0a8a1f70f171)]
+    interface IFrameFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] IInspectable **instance);
+    }
+
+    [uuid(9ee7f826-f154-4dc6-8014-a6eba987f847)]
+    interface IMediaElementStatics2 : IInspectable
+    {
+        [propget] HRESULT AreTransportControlsEnabledProperty([out, retval] IInspectable **value);
+        [propget] HRESULT StretchProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsFullWindowProperty([out, retval] IInspectable **value);
+        [propget] HRESULT PlayToPreferredSourceUriProperty([out, retval] IInspectable **value);
+    }
+
+    [uuid(dccd2cb9-7568-4682-a72a-8ddf2a2665ca)]
+    interface IMediaElementStatics : IInspectable
+    {
+        [propget] HRESULT PosterSourceProperty([out, retval] IInspectable **value);
+        [propget] HRESULT SourceProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsMutedProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsAudioOnlyProperty([out, retval] IInspectable **value);
+        [propget] HRESULT AutoPlayProperty([out, retval] IInspectable **value);
+        [propget] HRESULT VolumeProperty([out, retval] IInspectable **value);
+        [propget] HRESULT BalanceProperty([out, retval] IInspectable **value);
+        [propget] HRESULT NaturalVideoHeightProperty([out, retval] IInspectable **value);
+        [propget] HRESULT NaturalVideoWidthProperty([out, retval] IInspectable **value);
+        [propget] HRESULT NaturalDurationProperty([out, retval] IInspectable **value);
+        [propget] HRESULT PositionProperty([out, retval] IInspectable **value);
+        [propget] HRESULT DownloadProgressProperty([out, retval] IInspectable **value);
+        [propget] HRESULT BufferingProgressProperty([out, retval] IInspectable **value);
+        [propget] HRESULT DownloadProgressOffsetProperty([out, retval] IInspectable **value);
+        [propget] HRESULT CurrentStateProperty([out, retval] IInspectable **value);
+        [propget] HRESULT CanSeekProperty([out, retval] IInspectable **value);
+        [propget] HRESULT CanPauseProperty([out, retval] IInspectable **value);
+        [propget] HRESULT AudioStreamCountProperty([out, retval] IInspectable **value);
+        [propget] HRESULT AudioStreamIndexProperty([out, retval] IInspectable **value);
+        [propget] HRESULT PlaybackRateProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsLoopingProperty([out, retval] IInspectable **value);
+        [propget] HRESULT PlayToSourceProperty([out, retval] IInspectable **value);
+        [propget] HRESULT DefaultPlaybackRateProperty([out, retval] IInspectable **value);
+        [propget] HRESULT AspectRatioWidthProperty([out, retval] IInspectable **value);
+        [propget] HRESULT AspectRatioHeightProperty([out, retval] IInspectable **value);
+        [propget] HRESULT RealTimePlaybackProperty([out, retval] IInspectable **value);
+        [propget] HRESULT AudioCategoryProperty([out, retval] IInspectable **value);
+        [propget] HRESULT AudioDeviceTypeProperty([out, retval] IInspectable **value);
+        [propget] HRESULT ProtectionManagerProperty([out, retval] IInspectable **value);
+        [propget] HRESULT Stereo3DVideoPackingModeProperty([out, retval] IInspectable **value);
+        [propget] HRESULT Stereo3DVideoRenderModeProperty([out, retval] IInspectable **value);
+        [propget] HRESULT IsStereo3DVideoProperty([out, retval] IInspectable **value);
+        [propget] HRESULT ActualStereo3DVideoPackingModeProperty([out, retval] IInspectable **value);
+    }
+
+    [uuid(d160ce46-cd22-4f5f-8c97-40e61da3e2dc)]
+    interface IDispatcherTimer : IInspectable
+    {
+        [propget] HRESULT Interval([out, retval] Windows.Foundation.TimeSpan *value);
+        [propput] HRESULT Interval([in] Windows.Foundation.TimeSpan value);
+        [propget] HRESULT IsEnabled([out, retval] boolean *value);
+        HRESULT add_Tick([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Tick([in] EventRegistrationToken token);
+        HRESULT Start();
+        HRESULT Stop();
+    }
+    [uuid(e9961e6e-3626-403a-afe0-040d58165632)]
+    interface IDispatcherTimerFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] IDispatcherTimer **instance);
+    }
+
+    [uuid(a06798b7-a2ec-415f-ade2-eade9333f2c7)]
+    interface IGeneralTransform : IInspectable
+    {
+        [propget] HRESULT Inverse([out, retval] Wine.Xaml.IGeneralTransform **value);
+        HRESULT TransformPoint([in] Windows.Foundation.Point point, [out, retval] Windows.Foundation.Point *value);
+        HRESULT TryTransform([in] Windows.Foundation.Point point, [out] Windows.Foundation.Point *value, [out, retval] boolean *success);
+        HRESULT TransformBounds([in] Windows.Foundation.Rect rect, [out, retval] Windows.Foundation.Rect *value);
+    }
+
+    [uuid(40ce5c46-2962-446f-aafb-4cdc486939c9)]
+    interface ICanvasStatics : IInspectable
+    {
+        [propget] HRESULT LeftProperty([out, retval] IInspectable **value);
+        HRESULT GetLeft([in] IInspectable *element, [out, retval] DOUBLE *value);
+        HRESULT SetLeft([in] IInspectable *element, [in] DOUBLE value);
+        [propget] HRESULT TopProperty([out, retval] IInspectable **value);
+        HRESULT GetTop([in] IInspectable *element, [out, retval] DOUBLE *value);
+        HRESULT SetTop([in] IInspectable *element, [in] DOUBLE value);
+        [propget] HRESULT ZIndexProperty([out, retval] IInspectable **value);
+        HRESULT GetZIndex([in] IInspectable *element, [out, retval] INT32 *value);
+        HRESULT SetZIndex([in] IInspectable *element, [in] INT32 value);
+    }
+
+    [uuid(c589644f-eba8-427a-b75a-9f1f93a11ae9)]
+    interface ISwapChainPanel : IInspectable
+    {
+        [propget] HRESULT CompositionScaleX([out, retval] FLOAT *value);
+        [propget] HRESULT CompositionScaleY([out, retval] FLOAT *value);
+        HRESULT add_CompositionScaleChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_CompositionScaleChanged([in] EventRegistrationToken token);
+        HRESULT CreateCoreIndependentInputSource([in] UINT32 device_types, [out, retval] IInspectable **value);
+    }
+
+    [uuid(bf2195a9-f4ea-4336-977c-f8fcf78b0d9e)]
+    interface INavigate : IInspectable
+    {
+        HRESULT Navigate([in] Windows.UI.Xaml.Interop.TypeName type, [out, retval] boolean *success);
+    }
+
+    [uuid(68ea500b-3fe9-4735-b6a0-e7601933b089)]
+    interface IFrame : IInspectable
+    {
+        [propget] HRESULT CacheSize([out, retval] INT32 *value);
+        [propput] HRESULT CacheSize([in] INT32 value);
+        [propget] HRESULT CanGoBack([out, retval] boolean *value);
+        [propget] HRESULT CanGoForward([out, retval] boolean *value);
+        [propget] HRESULT CurrentSourcePageType([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+        [propget] HRESULT SourcePageType([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+        [propput] HRESULT SourcePageType([in] Windows.UI.Xaml.Interop.TypeName value);
+        [propget] HRESULT BackStackDepth([out, retval] INT32 *value);
+        HRESULT add_Navigated([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Navigated([in] EventRegistrationToken token);
+        HRESULT add_Navigating([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Navigating([in] EventRegistrationToken token);
+        HRESULT add_NavigationFailed([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_NavigationFailed([in] EventRegistrationToken token);
+        HRESULT add_NavigationStopped([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_NavigationStopped([in] EventRegistrationToken token);
+        HRESULT GoBack();
+        HRESULT GoForward();
+        HRESULT Navigate([in] Windows.UI.Xaml.Interop.TypeName type, [in] IInspectable *parameter, [out, retval] boolean *success);
+        HRESULT GetNavigationState([out, retval] HSTRING *value);
+        HRESULT SetNavigationState([in] HSTRING value);
+    }
+
+    [uuid(a391d09b-4a99-4b7c-9d8d-6fa5d01f6fbf)]
+    interface IFrameworkElement : IInspectable
+    {
+        [propget] HRESULT Triggers([out, retval] IInspectable **value);
+        [propget] HRESULT Resources([out, retval] IInspectable **value);
+        [propput] HRESULT Resources([in] IInspectable *value);
+        [propget] HRESULT Tag([out, retval] IInspectable **value);
+        [propput] HRESULT Tag([in] IInspectable *value);
+        [propget] HRESULT Language([out, retval] HSTRING *value);
+        [propput] HRESULT Language([in] HSTRING value);
+        [propget] HRESULT ActualWidth([out, retval] DOUBLE *value);
+        [propget] HRESULT ActualHeight([out, retval] DOUBLE *value);
+        [propget] HRESULT Width([out, retval] DOUBLE *value);
+        [propput] HRESULT Width([in] DOUBLE value);
+        [propget] HRESULT Height([out, retval] DOUBLE *value);
+        [propput] HRESULT Height([in] DOUBLE value);
+        [propget] HRESULT MinWidth([out, retval] DOUBLE *value);
+        [propput] HRESULT MinWidth([in] DOUBLE value);
+        [propget] HRESULT MaxWidth([out, retval] DOUBLE *value);
+        [propput] HRESULT MaxWidth([in] DOUBLE value);
+        [propget] HRESULT MinHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT MinHeight([in] DOUBLE value);
+        [propget] HRESULT MaxHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT MaxHeight([in] DOUBLE value);
+        [propget] HRESULT HorizontalAlignment([out, retval] INT32 *value);
+        [propput] HRESULT HorizontalAlignment([in] INT32 value);
+        [propget] HRESULT VerticalAlignment([out, retval] INT32 *value);
+        [propput] HRESULT VerticalAlignment([in] INT32 value);
+        [propget] HRESULT Margin([out, retval] Wine.Xaml.XamlThickness *value);
+        [propput] HRESULT Margin([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propput] HRESULT Name([in] HSTRING value);
+        [propget] HRESULT BaseUri([out, retval] IInspectable **value);
+        [propget] HRESULT DataContext([out, retval] IInspectable **value);
+        [propput] HRESULT DataContext([in] IInspectable *value);
+        [propget] HRESULT Style([out, retval] IInspectable **value);
+        [propput] HRESULT Style([in] IInspectable *value);
+        [propget] HRESULT Parent([out, retval] IInspectable **value);
+        [propget] HRESULT FlowDirection([out, retval] INT32 *value);
+        [propput] HRESULT FlowDirection([in] INT32 value);
+        HRESULT add_Loaded([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Loaded([in] EventRegistrationToken token);
+        HRESULT add_Unloaded([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Unloaded([in] EventRegistrationToken token);
+        HRESULT add_SizeChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_SizeChanged([in] EventRegistrationToken token);
+        HRESULT add_LayoutUpdated([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_LayoutUpdated([in] EventRegistrationToken token);
+        HRESULT FindName([in] HSTRING name, [out, retval] IInspectable **value);
+        HRESULT SetBinding([in] IInspectable *property, [in] IInspectable *binding);
+    }
+
+    interface IXamlType;
+    interface IXamlMember;
+    [uuid(b3765d69-68a5-4b32-8861-fdb90c1f5836)]
+    interface IXamlMetadataProvider : IInspectable
+    {
+        HRESULT GetXamlType([in] Windows.UI.Xaml.Interop.TypeName type, [out, retval] Wine.Xaml.IXamlType **value);
+        HRESULT GetXamlTypeByFullName([in] HSTRING name, [out, retval] Wine.Xaml.IXamlType **value);
+        HRESULT GetXmlnsDefinitions([out] UINT32 *count, [out] IInspectable **definitions);
+    }
+    [uuid(7920eab1-a2e5-479a-bd50-6cef3c0b4970)]
+    interface IXamlType : IInspectable
+    {
+        [propget] HRESULT BaseType([out, retval] IInspectable **value);
+        [propget] HRESULT ContentProperty([out, retval] IInspectable **value);
+        [propget] HRESULT FullName([out, retval] HSTRING *value);
+        [propget] HRESULT IsArray([out, retval] boolean *value);
+        [propget] HRESULT IsCollection([out, retval] boolean *value);
+        [propget] HRESULT IsConstructible([out, retval] boolean *value);
+        [propget] HRESULT IsDictionary([out, retval] boolean *value);
+        [propget] HRESULT IsMarkupExtension([out, retval] boolean *value);
+        [propget] HRESULT IsBindable([out, retval] boolean *value);
+        [propget] HRESULT ItemType([out, retval] IInspectable **value);
+        [propget] HRESULT KeyType([out, retval] IInspectable **value);
+        [propget] HRESULT UnderlyingType([out, retval] Windows.UI.Xaml.Interop.TypeName *value);
+        HRESULT ActivateInstance([out, retval] IInspectable **value);
+        HRESULT CreateFromString([in] HSTRING value, [out, retval] IInspectable **instance);
+        HRESULT GetMember([in] HSTRING name, [out, retval] Wine.Xaml.IXamlMember **member);
+        HRESULT AddToVector([in] IInspectable *instance, [in] IInspectable *value);
+        HRESULT AddToMap([in] IInspectable *instance, [in] IInspectable *key, [in] IInspectable *value);
+        HRESULT RunInitializer();
+    }
+    [uuid(c541f58c-43a9-4216-b718-e0b11b14e93e)]
+    interface IXamlMember : IInspectable
+    {
+        [propget] HRESULT IsAttachable([out, retval] boolean *value);
+        [propget] HRESULT IsDependencyProperty([out, retval] boolean *value);
+        [propget] HRESULT IsReadOnly([out, retval] boolean *value);
+        [propget] HRESULT Name([out, retval] HSTRING *value);
+        [propget] HRESULT TargetType([out, retval] Wine.Xaml.IXamlType **value);
+        [propget] HRESULT Type([out, retval] Wine.Xaml.IXamlType **value);
+        HRESULT GetValue([in] IInspectable *instance, [out, retval] IInspectable **value);
+        HRESULT SetValue([in] IInspectable *instance, [in] IInspectable *value);
+    }
+    [uuid(6286c5b2-cf78-4915-aa40-76004a165f5e)]
+    interface ISizeHelperStatics : IInspectable
+    {
+        [propget] HRESULT Empty([out, retval] Windows.Foundation.Size *value);
+        HRESULT FromDimensions([in] FLOAT width, [in] FLOAT height, [out, retval] Windows.Foundation.Size *value);
+        HRESULT GetIsEmpty([in] Windows.Foundation.Size target, [out, retval] boolean *value);
+        HRESULT Equals([in] Windows.Foundation.Size target, [in] Windows.Foundation.Size other, [out, retval] boolean *value);
+    }
+    [uuid(c1ea4f24-d6de-4191-8e3a-f48601f7489c)]
+    interface IResourceDictionary : IInspectable
+    {
+        [propget] HRESULT Source([out, retval] IInspectable **value);
+        [propput] HRESULT Source([in] IInspectable *value);
+        [propget] HRESULT MergedDictionaries([out, retval] IInspectable **value);
+        [propget] HRESULT ThemeDictionaries([out, retval] IInspectable **value);
+    }
+    [uuid(ea3639b5-31b7-4271-92c9-7c9584a91c22)]
+    interface IResourceDictionaryFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner,
+                               [out, retval] Wine.Xaml.IResourceDictionary **instance);
+    }
+    [uuid(fe820a0c-694d-518b-8ec5-372993f6ceaf)]
+    interface IResourceDictionaryVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index);
+        HRESULT Append([in] IInspectable *value);
+        HRESULT RemoveAtEnd();
+        HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    [uuid(b6351c55-c284-46e4-8310-fb0967fab76f)]
+    delegate HRESULT ApplicationInitializationCallback([in] IInspectable *params);
+
+    [uuid(06499997-f7b4-45fe-b763-7577d1d3cb4a)]
+    interface IApplicationStatics : IInspectable
+    {
+        [propget] HRESULT Current([out, retval] IInspectable **value);
+        HRESULT Start([in] Wine.Xaml.ApplicationInitializationCallback *callback);
+        HRESULT LoadComponent([in] IInspectable *component, [in] IInspectable *uri);
+        HRESULT LoadComponentWithResourceLocation([in] IInspectable *component, [in] IInspectable *uri, [in] INT32 location);
+    }
+
+    [uuid(74b861a1-7487-46a9-9a6e-c78b512726c5)]
+    interface IApplication : IInspectable
+    {
+        [propget] HRESULT Resources([out, retval] IInspectable **value);
+        [propput] HRESULT Resources([in] IInspectable *value);
+        [propget] HRESULT DebugSettings([out, retval] IInspectable **value);
+        [propget] HRESULT RequestedTheme([out, retval] INT32 *value);
+        [propput] HRESULT RequestedTheme([in] INT32 value);
+        HRESULT add_UnhandledException([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_UnhandledException([in] EventRegistrationToken token);
+        HRESULT add_Suspending([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Suspending([in] EventRegistrationToken token);
+        HRESULT add_Resuming([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Resuming([in] EventRegistrationToken token);
+        HRESULT Exit();
+    }
+
+    [uuid(b775ad7c-18b8-45ca-a1b0-dc483e4b1028)]
+    interface IApplication3 : IInspectable
+    {
+        [propget] HRESULT HighContrastAdjustment([out, retval] INT32 *value);
+        [propput] HRESULT HighContrastAdjustment([in] INT32 value);
+    }
+
+    [uuid(751b792e-5772-4488-8b87-f547faa64474)]
+    interface IApplicationInitializationCallbackParams : IInspectable { }
+
+    [uuid(93bbe361-be5a-4ee3-b4a3-95118dc97a89)]
+    interface IApplicationFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] IInspectable **instance);
+    }
+
+    [uuid(25f99ff7-9347-459a-9fac-b2d0e11c1a0f)]
+    interface IApplicationOverrides : IInspectable
+    {
+        HRESULT OnActivated([in] IInspectable *args);
+        HRESULT OnLaunched([in] IInspectable *args);
+        HRESULT OnFileActivated([in] IInspectable *args);
+        HRESULT OnSearchActivated([in] IInspectable *args);
+        HRESULT OnShareTargetActivated([in] IInspectable *args);
+        HRESULT OnFileOpenPickerActivated([in] IInspectable *args);
+        HRESULT OnFileSavePickerActivated([in] IInspectable *args);
+        HRESULT OnCachedFileUpdaterActivated([in] IInspectable *args);
+        HRESULT OnWindowCreated([in] IInspectable *args);
+    }
+    [uuid(63d8248a-8b34-445a-808f-b6ecd62a27d9)]
+    interface IStackPanelFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] IInspectable **instance);
+    }
+
+    [uuid(b8ae8fe2-d641-4fd7-80b4-7439207d2798)]
+    interface IStackPanel : IInspectable
+    {
+        [propget] HRESULT AreScrollSnapPointsRegular([out, retval] boolean *value);
+        [propput] HRESULT AreScrollSnapPointsRegular([in] boolean value);
+        [propget] HRESULT Orientation([out, retval] INT32 *value);
+        [propput] HRESULT Orientation([in] INT32 value);
+    }
+
+    [uuid(a50a4bbd-8361-469c-90da-e9a40c7474df)]
+    interface IPanel : IInspectable
+    {
+        [propget] HRESULT Children([out, retval] IInspectable **value);
+        [propget] HRESULT Background([out, retval] IInspectable **value);
+        [propput] HRESULT Background([in] IInspectable *value);
+        [propget] HRESULT IsItemsHost([out, retval] boolean *value);
+        [propget] HRESULT ChildrenTransitions([out, retval] IInspectable **value);
+        [propput] HRESULT ChildrenTransitions([in] IInspectable *value);
+    }
+    [uuid(eee68111-c7cc-433f-95cd-d630c34302dd)] interface IPanelFactory : IInspectable
+    { HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] Wine.Xaml.IPanel **value); }
+    [uuid(ae2d9271-3b4a-45fc-8468-f7949548f4d5)]
+    interface ITextBlock : IInspectable
+    {
+        [propget] HRESULT FontSize([out, retval] DOUBLE *value);
+        [propput] HRESULT FontSize([in] DOUBLE value);
+        [propget] HRESULT FontFamily([out, retval] IInspectable **value);
+        [propput] HRESULT FontFamily([in] IInspectable *value);
+        [propget] HRESULT FontWeight([out, retval] UINT16 *value);
+        [propput] HRESULT FontWeight([in] UINT16 value);
+        [propget] HRESULT FontStyle([out, retval] INT32 *value);
+        [propput] HRESULT FontStyle([in] INT32 value);
+        [propget] HRESULT FontStretch([out, retval] INT32 *value);
+        [propput] HRESULT FontStretch([in] INT32 value);
+        [propget] HRESULT CharacterSpacing([out, retval] INT32 *value);
+        [propput] HRESULT CharacterSpacing([in] INT32 value);
+        [propget] HRESULT Foreground([out, retval] IInspectable **value);
+        [propput] HRESULT Foreground([in] IInspectable *value);
+        [propget] HRESULT TextWrapping([out, retval] INT32 *value);
+        [propput] HRESULT TextWrapping([in] INT32 value);
+        [propget] HRESULT TextTrimming([out, retval] INT32 *value);
+        [propput] HRESULT TextTrimming([in] INT32 value);
+        [propget] HRESULT TextAlignment([out, retval] INT32 *value);
+        [propput] HRESULT TextAlignment([in] INT32 value);
+        [propget] HRESULT Text([out, retval] HSTRING *value);
+        [propput] HRESULT Text([in] HSTRING value);
+        [propget] HRESULT Inlines([out, retval] IInspectable **value);
+        [propget] HRESULT Padding([out, retval] Wine.Xaml.XamlThickness *value);
+        [propput] HRESULT Padding([in] Wine.Xaml.XamlThickness value);
+        [propget] HRESULT LineHeight([out, retval] DOUBLE *value);
+        [propput] HRESULT LineHeight([in] DOUBLE value);
+        [propget] HRESULT LineStackingStrategy([out, retval] INT32 *value);
+        [propput] HRESULT LineStackingStrategy([in] INT32 value);
+        [propget] HRESULT IsTextSelectionEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsTextSelectionEnabled([in] boolean value);
+        [propget] HRESULT SelectedText([out, retval] HSTRING *value);
+        [propget] HRESULT ContentStart([out, retval] IInspectable **value);
+        [propget] HRESULT ContentEnd([out, retval] IInspectable **value);
+        [propget] HRESULT SelectionStart([out, retval] IInspectable **value);
+        [propget] HRESULT SelectionEnd([out, retval] IInspectable **value);
+        [propget] HRESULT BaselineOffset([out, retval] DOUBLE *value);
+        HRESULT add_SelectionChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_SelectionChanged([in] EventRegistrationToken token);
+        HRESULT add_ContextMenuOpening([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_ContextMenuOpening([in] EventRegistrationToken token);
+        HRESULT SelectAll();
+        HRESULT Select([in] IInspectable *start, [in] IInspectable *end);
+        HRESULT Focus([in] INT32 state, [out, retval] boolean *result);
+    }
+    [uuid(45206a4c-0a4e-4fbf-aee9-335d5a205f6e)]
+    interface ITextBlock2 : IInspectable
+    {
+        [propget] HRESULT SelectionHighlightColor([out, retval] IInspectable **value);
+        [propput] HRESULT SelectionHighlightColor([in] IInspectable *value);
+        [propget] HRESULT MaxLines([out, retval] INT32 *value);
+        [propput] HRESULT MaxLines([in] INT32 value);
+        [propget] HRESULT TextLineBounds([out, retval] INT32 *value);
+        [propput] HRESULT TextLineBounds([in] INT32 value);
+        [propget] HRESULT OpticalMarginAlignment([out, retval] INT32 *value);
+        [propput] HRESULT OpticalMarginAlignment([in] INT32 value);
+        [propget] HRESULT IsColorFontEnabled([out, retval] boolean *value);
+        [propput] HRESULT IsColorFontEnabled([in] boolean value);
+        [propget] HRESULT TextReadingOrder([out, retval] INT32 *value);
+        [propput] HRESULT TextReadingOrder([in] INT32 value);
+    }
+    [uuid(a856e674-b0b6-4bc3-bba8-1ba06e40d4b5)]
+    delegate HRESULT RoutedEventHandler([in] IInspectable *sender, [in] IInspectable *args);
+
+    [uuid(280335ae-5570-46c7-8e0b-602be71229a2)]
+    interface IButton : IInspectable { }
+
+    [uuid(80a13c19-843a-451c-8cf5-44c701b0e216)]
+    interface IButtonFactory : IInspectable
+    {
+        HRESULT CreateInstance([in] IInspectable *outer, [out] IInspectable **inner, [out, retval] IInspectable **instance);
+    }
+
+    [uuid(a26dd1dc-cd44-435c-be94-01d6241c231c)]
+    interface IContentControl : IInspectable
+    {
+        [propget] HRESULT Content([out, retval] IInspectable **value);
+        [propput] HRESULT Content([in] IInspectable *value);
+        [propget] HRESULT ContentTemplate([out, retval] IInspectable **value);
+        [propput] HRESULT ContentTemplate([in] IInspectable *value);
+        [propget] HRESULT ContentTemplateSelector([out, retval] IInspectable **value);
+        [propput] HRESULT ContentTemplateSelector([in] IInspectable *value);
+        [propget] HRESULT ContentTransitions([out, retval] IInspectable **value);
+        [propput] HRESULT ContentTransitions([in] IInspectable *value);
+    }
+
+    [uuid(fa002c1a-494e-46cf-91d4-e14a8d798674)]
+    interface IButtonBase : IInspectable
+    {
+        [propget] HRESULT ClickMode([out, retval] INT32 *value);
+        [propput] HRESULT ClickMode([in] INT32 value);
+        [propget] HRESULT IsPointerOver([out, retval] boolean *value);
+        [propget] HRESULT IsPressed([out, retval] boolean *value);
+        [propget] HRESULT Command([out, retval] IInspectable **value);
+        [propput] HRESULT Command([in] IInspectable *value);
+        [propget] HRESULT CommandParameter([out, retval] IInspectable **value);
+        [propput] HRESULT CommandParameter([in] IInspectable *value);
+        HRESULT add_Click([in] Wine.Xaml.RoutedEventHandler *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Click([in] EventRegistrationToken token);
+    }
+    [uuid(b4c1e3ac-8768-5b9d-a661-f63330b8507b)]
+    interface IElementVector : IInspectable
+    {
+        HRESULT GetAt([in] UINT32 index, [out, retval] IInspectable **value);
+        [propget] HRESULT Size([out, retval] UINT32 *value);
+        HRESULT GetView([out, retval] IInspectable **value);
+        HRESULT IndexOf([in] IInspectable *value, [out] UINT32 *index, [out, retval] boolean *found);
+        HRESULT SetAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT InsertAt([in] UINT32 index, [in] IInspectable *value);
+        HRESULT RemoveAt([in] UINT32 index);
+        HRESULT Append([in] IInspectable *value);
+        HRESULT RemoveAtEnd();
+        HRESULT Clear();
+        HRESULT GetMany([in] UINT32 start, [in] UINT32 capacity, [out, size_is(capacity)] IInspectable **items, [out, retval] UINT32 *actual);
+        HRESULT ReplaceAll([in] UINT32 count, [in, size_is(count)] IInspectable **items);
+    }
+    typedef struct XamlRect { FLOAT x; FLOAT y; FLOAT width; FLOAT height; } XamlRect;
+
+    [uuid(93328409-4ea1-4afa-83dc-0c4e73e88bb1)]
+    interface IWindowStatics : IInspectable
+    {
+        [propget] HRESULT Current([out, retval] IInspectable **value);
+    }
+
+    [uuid(3276167d-c9f6-462d-9de2-ae4c1fd8c2e5)]
+    interface IWindow : IInspectable
+    {
+        [propget] HRESULT Bounds([out, retval] Wine.Xaml.XamlRect *value);
+        [propget] HRESULT Visible([out, retval] boolean *value);
+        [propget] HRESULT Content([out, retval] IInspectable **value);
+        [propput] HRESULT Content([in] IInspectable *value);
+        [propget] HRESULT CoreWindow([out, retval] IInspectable **value);
+        [propget] HRESULT Dispatcher([out, retval] IInspectable **value);
+        HRESULT add_Activated([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Activated([in] EventRegistrationToken token);
+        HRESULT add_Closed([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Closed([in] EventRegistrationToken token);
+        HRESULT add_SizeChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_SizeChanged([in] EventRegistrationToken token);
+        HRESULT add_VisibilityChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_VisibilityChanged([in] EventRegistrationToken token);
+        HRESULT Activate();
+        HRESULT Close();
+    }
+
+    [uuid(5c985ac6-d802-4b38-a223-bf070c43fedf)]
+    interface IRoutedEventArgs : IInspectable
+    {
+        [propget] HRESULT OriginalSource([out, retval] IInspectable **value);
+    }
+}

@@ -27,3 +27,5 @@ namespace Windows.Devices.Enumeration {
     runtimeclass DeviceInformation;
     runtimeclass DeviceAccessInformation;
 }
+
+namespace Windows.Devices.Enumeration.Pnp { runtimeclass PnpObject; }

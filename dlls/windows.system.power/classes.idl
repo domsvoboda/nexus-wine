@@ -1,0 +1,14 @@
+/* WinRT activation registration.
+ * SPDX-License-Identifier: LGPL-2.1-or-later */
+#pragma makedep register
+#pragma winrt ns_prefix
+
+import "windows.system.power.idl";
+import "windows.system.display.idl";
+
+namespace Windows.System.Power
+{
+    runtimeclass PowerManager;
+}
+
+namespace Windows.System.Display { runtimeclass DisplayRequest; }

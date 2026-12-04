@@ -1,0 +1,98 @@
+HKLM
+{
+    NoRemove Software
+    {
+        NoRemove Microsoft
+        {
+            NoRemove WindowsRuntime
+            {
+                NoRemove ActivatableClassId
+                {
+                    ForceRemove Windows.UI.Xaml.DependencyProperty { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.StateTriggerBase { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.BrushTransition { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Interop.NotifyCollectionChangedEventArgs { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.FrameworkElement { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.UIElement { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Setter { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.SolidColorBrush { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.ExponentialEase { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.EasingDoubleKeyFrame { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.Storyboard { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.EntranceThemeTransition { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Automation.AutomationProperties { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Pivot { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.ListView { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.PivotItem { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Primitives.ButtonBase { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.PropertyPath { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Data.Binding { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Data.RelativeSource { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.ToolTip { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Panel { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.SymbolIcon { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.FontIcon { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.ScrollViewer { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.ItemsControl { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.ItemsPanelTemplate { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.HyperlinkButton { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.MenuFlyout { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.MenuFlyoutItem { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Flyout { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Primitives.Popup { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Input.KeyboardAccelerator { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.GradientStop { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.CompositeTransform { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.ScaleTransform { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.LinearGradientBrush { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.AcrylicBrush { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.RevealBorderBrush { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.RevealBackgroundBrush { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.XamlCompositionBrushBase { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.FontFamily { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.ResourceDictionary { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Style { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.VisualStateManager { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.DataTemplateSelector { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.DataTemplate { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Markup.XamlBindingHelper { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.ControlTemplate { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.ContentPresenter { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Markup.MarkupExtension { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Canvas { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.MediaElement { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.CompositionTarget { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.DispatcherTimer { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.SwapChainPanel { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Grid { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Border { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Image { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.ColumnDefinition { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.RowDefinition { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.TransitionCollection { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.RepositionThemeTransition { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.AddDeleteThemeTransition { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.ContentThemeTransition { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Media.Animation.ReorderThemeTransition { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Shapes.Rectangle { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.DependencyObject { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.PropertyMetadata { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.SizeHelper { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Frame { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Page { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.UserControl { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Control { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.ContentControl { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Data.PropertyChangedEventArgs { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Application { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Window { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.Button { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.StackPanel { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.UI.Xaml.Controls.TextBlock { val 'DllPath' = s '%MODULE%' }
+                }
+            }
+        }
+    }
+}

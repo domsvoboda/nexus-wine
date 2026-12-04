@@ -19,6 +19,7 @@
 
 #include "initguid.h"
 #include "private.h"
+#include "objbase.h"
 
 #include "wine/debug.h"
 
@@ -28,6 +29,8 @@ struct media_player
 {
     IMediaPlayer IMediaPlayer_iface;
     IMediaPlayer2 IMediaPlayer2_iface;
+    IMediaPlayer3 IMediaPlayer3_iface;
+    IMediaPlaybackSession IMediaPlaybackSession_iface;
     LONG ref;
 
     ISystemMediaTransportControls *controls;
@@ -45,6 +48,8 @@ static HRESULT WINAPI media_player_QueryInterface( IMediaPlayer *iface, REFIID i
 
     TRACE( "iface %p, iid %s, out %p.\n", iface, debugstr_guid( iid ), out );
 
+    if (!out) return E_POINTER;
+
     if (IsEqualGUID( iid, &IID_IUnknown ) ||
         IsEqualGUID( iid, &IID_IInspectable ) ||
         IsEqualGUID( iid, &IID_IAgileObject ) ||
@@ -58,6 +63,13 @@ static HRESULT WINAPI media_player_QueryInterface( IMediaPlayer *iface, REFIID i
     if (IsEqualGUID( iid, &IID_IMediaPlayer2 ))
     {
         *out = &impl->IMediaPlayer2_iface;
+        IInspectable_AddRef( *out );
+        return S_OK;
+    }
+
+    if (IsEqualGUID( iid, &IID_IMediaPlayer3 ))
+    {
+        *out = &impl->IMediaPlayer3_iface;
         IInspectable_AddRef( *out );
         return S_OK;
     }
@@ -486,6 +498,231 @@ static inline struct media_player_statics *impl_from_IActivationFactory( IActiva
     return CONTAINING_RECORD( iface, struct media_player_statics, IActivationFactory_iface );
 }
 
+DEFINE_IINSPECTABLE( media_player3, IMediaPlayer3, struct media_player, IMediaPlayer_iface )
+
+static ULONG WINAPI session_AddRef( IMediaPlaybackSession *iface )
+{
+    struct media_player *player = CONTAINING_RECORD( iface, struct media_player, IMediaPlaybackSession_iface );
+    return media_player_AddRef( &player->IMediaPlayer_iface );
+}
+
+static ULONG WINAPI session_Release( IMediaPlaybackSession *iface )
+{
+    struct media_player *player = CONTAINING_RECORD( iface, struct media_player, IMediaPlaybackSession_iface );
+    return media_player_Release( &player->IMediaPlayer_iface );
+}
+
+static HRESULT WINAPI session_QueryInterface( IMediaPlaybackSession *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!IsEqualGUID( iid, &IID_IUnknown ) && !IsEqualGUID( iid, &IID_IInspectable ) &&
+        !IsEqualGUID( iid, &IID_IAgileObject ) && !IsEqualGUID( iid, &IID_IMediaPlaybackSession ))
+        return E_NOINTERFACE;
+    *out = iface;
+    session_AddRef( iface );
+    return S_OK;
+}
+
+static HRESULT WINAPI session_GetIids( IMediaPlaybackSession *iface, ULONG *count, IID **iids )
+{
+    if (!count || !iids) return E_POINTER;
+    *count = 0;
+    if (!(*iids = CoTaskMemAlloc( sizeof(**iids) ))) return E_OUTOFMEMORY;
+    **iids = IID_IMediaPlaybackSession;
+    *count = 1;
+    return S_OK;
+}
+
+static HRESULT WINAPI session_GetRuntimeClassName( IMediaPlaybackSession *iface, HSTRING *name )
+{
+    static const WCHAR class_name[] = L"Windows.Media.Playback.MediaPlaybackSession";
+    return WindowsCreateString( class_name, ARRAY_SIZE(class_name) - 1, name );
+}
+
+static HRESULT WINAPI session_GetTrustLevel( IMediaPlaybackSession *iface, TrustLevel *level )
+{
+    if (!level) return E_POINTER;
+    *level = BaseTrust;
+    return S_OK;
+}
+
+static HRESULT WINAPI session_MediaPlayer( IMediaPlaybackSession *iface, IMediaPlayer **value )
+{
+    struct media_player *player = CONTAINING_RECORD( iface, struct media_player, IMediaPlaybackSession_iface );
+    if (!value) return E_POINTER;
+    *value = &player->IMediaPlayer_iface;
+    IMediaPlayer_AddRef( *value );
+    return S_OK;
+}
+
+static HRESULT WINAPI session_PlaybackState( IMediaPlaybackSession *iface, MediaPlaybackState *value )
+{
+    if (!value) return E_POINTER;
+    /* No source has been opened by this player. */
+    *value = MediaPlaybackState_None;
+    return S_OK;
+}
+
+#define PLAYBACK_STUB(type, prefix, name, ...) \
+static HRESULT WINAPI prefix##_##name( type *iface, ##__VA_ARGS__ ) \
+{ \
+    FIXME( #type "::" #name " iface %p stub.\n", iface ); \
+    return E_NOTIMPL; \
+}
+#define SESSION_STUB(name, ...) PLAYBACK_STUB( IMediaPlaybackSession, session, name, __VA_ARGS__ )
+SESSION_STUB( PlaybackStateChanged, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemovePlaybackStateChanged, EventRegistrationToken token )
+SESSION_STUB( PlaybackRateChanged, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemovePlaybackRateChanged, EventRegistrationToken token )
+SESSION_STUB( SeekCompleted, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemoveSeekCompleted, EventRegistrationToken token )
+SESSION_STUB( BufferingStarted, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemoveBufferingStarted, EventRegistrationToken token )
+SESSION_STUB( BufferingEnded, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemoveBufferingEnded, EventRegistrationToken token )
+SESSION_STUB( BufferingProgressChanged, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemoveBufferingProgressChanged, EventRegistrationToken token )
+SESSION_STUB( DownloadProgressChanged, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemoveDownloadProgressChanged, EventRegistrationToken token )
+SESSION_STUB( NaturalDurationChanged, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemoveNaturalDurationChanged, EventRegistrationToken token )
+SESSION_STUB( PositionChanged, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemovePositionChanged, EventRegistrationToken token )
+SESSION_STUB( NaturalVideoSizeChanged, IUnknown *handler, EventRegistrationToken *token )
+SESSION_STUB( RemoveNaturalVideoSizeChanged, EventRegistrationToken token )
+SESSION_STUB( NaturalDuration, TimeSpan *value )
+SESSION_STUB( Position, TimeSpan *value )
+SESSION_STUB( SetPosition, TimeSpan value )
+SESSION_STUB( CanSeek, boolean *value )
+SESSION_STUB( CanPause, boolean *value )
+SESSION_STUB( IsProtected, boolean *value )
+SESSION_STUB( PlaybackRate, DOUBLE *value )
+SESSION_STUB( SetPlaybackRate, DOUBLE value )
+SESSION_STUB( BufferingProgress, DOUBLE *value )
+SESSION_STUB( DownloadProgress, DOUBLE *value )
+SESSION_STUB( NaturalVideoHeight, UINT32 *value )
+SESSION_STUB( NaturalVideoWidth, UINT32 *value )
+SESSION_STUB( NormalizedSourceRect, Rect *value )
+SESSION_STUB( SetNormalizedSourceRect, Rect value )
+SESSION_STUB( StereoscopicVideoPackingMode, INT32 *value )
+SESSION_STUB( SetStereoscopicVideoPackingMode, INT32 value )
+#undef SESSION_STUB
+
+static const struct IMediaPlaybackSessionVtbl session_vtbl =
+{
+    .QueryInterface = session_QueryInterface,
+    .AddRef = session_AddRef,
+    .Release = session_Release,
+    .GetIids = session_GetIids,
+    .GetRuntimeClassName = session_GetRuntimeClassName,
+    .GetTrustLevel = session_GetTrustLevel,
+    .PlaybackStateChanged = session_PlaybackStateChanged,
+    .RemovePlaybackStateChanged = session_RemovePlaybackStateChanged,
+    .PlaybackRateChanged = session_PlaybackRateChanged,
+    .RemovePlaybackRateChanged = session_RemovePlaybackRateChanged,
+    .SeekCompleted = session_SeekCompleted,
+    .RemoveSeekCompleted = session_RemoveSeekCompleted,
+    .BufferingStarted = session_BufferingStarted,
+    .RemoveBufferingStarted = session_RemoveBufferingStarted,
+    .BufferingEnded = session_BufferingEnded,
+    .RemoveBufferingEnded = session_RemoveBufferingEnded,
+    .BufferingProgressChanged = session_BufferingProgressChanged,
+    .RemoveBufferingProgressChanged = session_RemoveBufferingProgressChanged,
+    .DownloadProgressChanged = session_DownloadProgressChanged,
+    .RemoveDownloadProgressChanged = session_RemoveDownloadProgressChanged,
+    .NaturalDurationChanged = session_NaturalDurationChanged,
+    .RemoveNaturalDurationChanged = session_RemoveNaturalDurationChanged,
+    .PositionChanged = session_PositionChanged,
+    .RemovePositionChanged = session_RemovePositionChanged,
+    .NaturalVideoSizeChanged = session_NaturalVideoSizeChanged,
+    .RemoveNaturalVideoSizeChanged = session_RemoveNaturalVideoSizeChanged,
+    .MediaPlayer = session_MediaPlayer,
+    .NaturalDuration = session_NaturalDuration,
+    .Position = session_Position,
+    .SetPosition = session_SetPosition,
+    .PlaybackState = session_PlaybackState,
+    .CanSeek = session_CanSeek,
+    .CanPause = session_CanPause,
+    .IsProtected = session_IsProtected,
+    .PlaybackRate = session_PlaybackRate,
+    .SetPlaybackRate = session_SetPlaybackRate,
+    .BufferingProgress = session_BufferingProgress,
+    .DownloadProgress = session_DownloadProgress,
+    .NaturalVideoHeight = session_NaturalVideoHeight,
+    .NaturalVideoWidth = session_NaturalVideoWidth,
+    .NormalizedSourceRect = session_NormalizedSourceRect,
+    .SetNormalizedSourceRect = session_SetNormalizedSourceRect,
+    .StereoscopicVideoPackingMode = session_StereoscopicVideoPackingMode,
+    .SetStereoscopicVideoPackingMode = session_SetStereoscopicVideoPackingMode,
+};
+
+static HRESULT WINAPI media_player3_PlaybackSession( IMediaPlayer3 *iface, IMediaPlaybackSession **value )
+{
+    struct media_player *player = impl_from_IMediaPlayer3( iface );
+    if (!value) return E_POINTER;
+    *value = &player->IMediaPlaybackSession_iface;
+    session_AddRef( *value );
+    return S_OK;
+}
+
+#define PLAYER_STUB(name, ...) PLAYBACK_STUB( IMediaPlayer3, media_player3, name, ##__VA_ARGS__ )
+PLAYER_STUB( IsMutedChanged, IUnknown *handler, EventRegistrationToken *token )
+PLAYER_STUB( RemoveIsMutedChanged, EventRegistrationToken token )
+PLAYER_STUB( SourceChanged, IUnknown *handler, EventRegistrationToken *token )
+PLAYER_STUB( RemoveSourceChanged, EventRegistrationToken token )
+PLAYER_STUB( AudioBalance, DOUBLE *value )
+PLAYER_STUB( SetAudioBalance, DOUBLE value )
+PLAYER_STUB( RealTimePlayback, boolean *value )
+PLAYER_STUB( SetRealTimePlayback, boolean value )
+PLAYER_STUB( StereoscopicVideoRenderMode, INT32 *value )
+PLAYER_STUB( SetStereoscopicVideoRenderMode, INT32 value )
+PLAYER_STUB( BreakManager, IInspectable **value )
+PLAYER_STUB( CommandManager, IInspectable **value )
+PLAYER_STUB( AudioDevice, IInspectable **value )
+PLAYER_STUB( SetAudioDevice, IInspectable *value )
+PLAYER_STUB( TimelineController, IInspectable **value )
+PLAYER_STUB( SetTimelineController, IInspectable *value )
+PLAYER_STUB( TimelineControllerPositionOffset, TimeSpan *value )
+PLAYER_STUB( SetTimelineControllerPositionOffset, TimeSpan value )
+PLAYER_STUB( GetAsCastingSource, IInspectable **value )
+PLAYER_STUB( StepForwardOneFrame )
+PLAYER_STUB( StepBackwardOneFrame )
+#undef PLAYER_STUB
+#undef PLAYBACK_STUB
+
+static const struct IMediaPlayer3Vtbl media_player3_vtbl =
+{
+    .QueryInterface = media_player3_QueryInterface,
+    .AddRef = media_player3_AddRef,
+    .Release = media_player3_Release,
+    .GetIids = media_player3_GetIids,
+    .GetRuntimeClassName = media_player3_GetRuntimeClassName,
+    .GetTrustLevel = media_player3_GetTrustLevel,
+    .IsMutedChanged = media_player3_IsMutedChanged,
+    .RemoveIsMutedChanged = media_player3_RemoveIsMutedChanged,
+    .SourceChanged = media_player3_SourceChanged,
+    .RemoveSourceChanged = media_player3_RemoveSourceChanged,
+    .AudioBalance = media_player3_AudioBalance,
+    .SetAudioBalance = media_player3_SetAudioBalance,
+    .RealTimePlayback = media_player3_RealTimePlayback,
+    .SetRealTimePlayback = media_player3_SetRealTimePlayback,
+    .StereoscopicVideoRenderMode = media_player3_StereoscopicVideoRenderMode,
+    .SetStereoscopicVideoRenderMode = media_player3_SetStereoscopicVideoRenderMode,
+    .BreakManager = media_player3_BreakManager,
+    .CommandManager = media_player3_CommandManager,
+    .AudioDevice = media_player3_AudioDevice,
+    .SetAudioDevice = media_player3_SetAudioDevice,
+    .TimelineController = media_player3_TimelineController,
+    .SetTimelineController = media_player3_SetTimelineController,
+    .TimelineControllerPositionOffset = media_player3_TimelineControllerPositionOffset,
+    .SetTimelineControllerPositionOffset = media_player3_SetTimelineControllerPositionOffset,
+    .PlaybackSession = media_player3_PlaybackSession,
+    .StepForwardOneFrame = media_player3_StepForwardOneFrame,
+    .StepBackwardOneFrame = media_player3_StepBackwardOneFrame,
+    .GetAsCastingSource = media_player3_GetAsCastingSource,
+};
+
 static HRESULT WINAPI factory_QueryInterface( IActivationFactory *iface, REFIID iid, void **out )
 {
     struct media_player_statics *impl = impl_from_IActivationFactory( iface );
@@ -590,6 +827,8 @@ static HRESULT WINAPI factory_ActivateInstance( IActivationFactory *iface, IInsp
 
     impl->IMediaPlayer_iface.lpVtbl = &media_player_vtbl;
     impl->IMediaPlayer2_iface.lpVtbl = &media_player2_vtbl;
+    impl->IMediaPlayer3_iface.lpVtbl = &media_player3_vtbl;
+    impl->IMediaPlaybackSession_iface.lpVtbl = &session_vtbl;
     impl->ref = 1;
 
     *instance = (IInspectable *)&impl->IMediaPlayer_iface;

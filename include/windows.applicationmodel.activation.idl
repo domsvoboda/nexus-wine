@@ -45,6 +45,9 @@ namespace Windows.ApplicationModel.Activation {
     typedef enum ApplicationExecutionState ApplicationExecutionState;
 
     interface IActivatedEventArgs;
+    interface IActivatedEventArgsWithUser;
+    interface IPrelaunchActivatedEventArgs;
+    interface ILaunchActivatedEventArgs;
     interface IBackgroundActivatedEventArgs;
     interface ISplashScreen;
 
@@ -154,6 +157,35 @@ namespace Windows.ApplicationModel.Activation {
         [propget] HRESULT Kind([out, retval] Windows.ApplicationModel.Activation.ActivationKind *value);
         [propget] HRESULT PreviousExecutionState([out, retval] Windows.ApplicationModel.Activation.ApplicationExecutionState *value);
         [propget] HRESULT SplashScreen([out, retval] Windows.ApplicationModel.Activation.SplashScreen **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 3.0),
+        uuid(1cf09b9e-9962-4936-80ff-afc8e8ae5c8c)
+    ]
+    interface IActivatedEventArgsWithUser : IInspectable
+    {
+        [propget] HRESULT User([out, retval] Windows.System.User **value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(0c44717b-19f7-48d6-b046-cf22826eaa74)
+    ]
+    interface IPrelaunchActivatedEventArgs : IInspectable
+    {
+        [propget] HRESULT PrelaunchActivated([out, retval] boolean *value);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(fbc93e26-a14a-4b4f-82b0-33bed920af52)
+    ]
+    interface ILaunchActivatedEventArgs : IInspectable
+        requires Windows.ApplicationModel.Activation.IActivatedEventArgs
+    {
+        [propget] HRESULT Arguments([out, retval] HSTRING *value);
+        [propget] HRESULT TileId([out, retval] HSTRING *value);
     }
 
     [

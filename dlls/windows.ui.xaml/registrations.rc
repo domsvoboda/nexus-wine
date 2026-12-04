@@ -1,0 +1,3 @@
+/* Additional XAML classes implemented by this module. */
+/* @makedep: registrations.rgs */
+1 WINE_REGISTRY registrations.rgs

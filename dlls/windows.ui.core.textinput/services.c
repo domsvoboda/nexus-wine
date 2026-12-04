@@ -19,6 +19,7 @@
 
 #include "private.h"
 #include "editcontext.h"
+#include "roapi.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(textinput);
 
@@ -186,8 +187,33 @@ static HRESULT WINAPI core_text_services_manager_GetTrustLevel( ICoreTextService
 }
 static HRESULT WINAPI core_text_services_manager_get_InputLanguage( ICoreTextServicesManager *iface, ILanguage **value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    const WCHAR *name = RuntimeClass_Windows_Globalization_Language;
+    ILanguageStatics *statics;
+    ILanguageFactory *factory;
+    HSTRING class_name, tag;
+    HSTRING_HEADER header;
+    HRESULT hr;
+
+    TRACE( "iface %p, value %p.\n", iface, value );
+
+    if (!value) return E_POINTER;
+    *value = NULL;
+    if (FAILED(hr = WindowsCreateStringReference( name, wcslen(name), &header, &class_name ))) return hr;
+    if (FAILED(hr = RoGetActivationFactory( class_name, &IID_ILanguageStatics, (void **)&statics ))) return hr;
+
+    hr = ILanguageStatics_get_CurrentInputMethodLanguageTag( statics, &tag );
+    if (SUCCEEDED(hr))
+    {
+        hr = ILanguageStatics_QueryInterface( statics, &IID_ILanguageFactory, (void **)&factory );
+        if (SUCCEEDED(hr))
+        {
+            hr = ILanguageFactory_CreateLanguage( factory, tag, value );
+            ILanguageFactory_Release( factory );
+        }
+        WindowsDeleteString( tag );
+    }
+    ILanguageStatics_Release( statics );
+    return hr;
 }
 
 static HRESULT WINAPI core_text_services_manager_add_InputLanguageChanged( ICoreTextServicesManager *iface, ITypedEventHandler_CoreTextServicesManager_IInspectable *handler, EventRegistrationToken* cookie )

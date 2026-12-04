@@ -24,13 +24,54 @@
 #include "gamingtcui.h"
 
 #include "wine/debug.h"
+#include "wine/list.h"
+#include "gamingtcui_private.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(gamingtcui);
 
+struct ui_completion
+{
+    struct list entry;
+    GameUICompletionRoutine routine;
+    void *context;
+    HRESULT result;
+};
+static SRWLOCK completion_lock = SRWLOCK_INIT;
+static struct list completions = LIST_INIT(completions);
+
+HRESULT queue_game_ui_completion(GameUICompletionRoutine routine, void *context, HRESULT result)
+{
+    struct ui_completion *completion;
+    if (!(completion = HeapAlloc(GetProcessHeap(), 0, sizeof(*completion)))) return E_OUTOFMEMORY;
+    completion->routine = routine;
+    completion->context = context;
+    completion->result = result;
+    AcquireSRWLockExclusive(&completion_lock);
+    list_add_tail(&completions, &completion->entry);
+    ReleaseSRWLockExclusive(&completion_lock);
+    TRACE("queued completion, thread %lu.\n", GetCurrentThreadId());
+    return S_OK;
+}
+
 HRESULT WINAPI ProcessPendingGameUI(BOOL wait_for_completion)
 {
-    FIXME("wait_for_completion %#x stub.\n", wait_for_completion);
-
+    struct ui_completion *completion;
+    struct list *entry;
+    TRACE("wait_for_completion %d.\n", wait_for_completion);
+    /* Granted privilege checks have no outstanding resolution UI. Both modes
+     * dispatch their ready completions here; denied grants remain unsupported. */
+    for (;;)
+    {
+        AcquireSRWLockExclusive(&completion_lock);
+        entry = list_head(&completions);
+        if (entry) list_remove(entry);
+        ReleaseSRWLockExclusive(&completion_lock);
+        if (!entry) break;
+        completion = LIST_ENTRY(entry, struct ui_completion, entry);
+        TRACE("dispatching completion, thread %lu.\n", GetCurrentThreadId());
+        completion->routine(completion->result, completion->context);
+        HeapFree(GetProcessHeap(), 0, completion);
+    }
     return S_OK;
 }
 

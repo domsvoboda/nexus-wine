@@ -6631,8 +6631,8 @@ static void test_connection_cache(int port)
     ret = WinHttpQueryHeaders(req, WINHTTP_QUERY_STATUS_CODE|WINHTTP_QUERY_FLAG_NUMBER, NULL, &status, &size, NULL);
     ok(ret, "failed to query status code %lu\n", GetLastError());
     ok(status == HTTP_STATUS_OK, "request failed unexpectedly %lu\n", status);
-    ret = WinHttpReadData(req, buffer, sizeof buffer, &size);
-    ok(ret, "failed to read data %lu\n", GetLastError());
+    ret = WinHttpQueryDataAvailable(req, &size);
+    ok(ret, "failed to query available data %lu\n", GetLastError());
     ok(!size, "got size %lu.\n", size);
     WinHttpCloseHandle(req);
 

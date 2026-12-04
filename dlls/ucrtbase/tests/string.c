@@ -815,6 +815,69 @@ static void test__mbsncpy_s(void)
     _setmbcp(oldcp);
 }
 
+static void test_gcvt(void)
+{
+    static const struct
+    {
+        double value;
+        int digits;
+        const char *expected;
+    } tests[] =
+    {
+        {100.0, 1014, "100."},
+        {200.0, 1014, "200."},
+        {1.0, 1014, "1."},
+        {0.0, 1014, "0."},
+        {-0.0, 6, "-0."},
+        {-100.0, 6, "-100."},
+        {100.0, 3, "100"},
+        {100.0, 4, "100."},
+        {100.0, 1, "1e+02"},
+        {100.0, 2, "1.e+02"},
+        {1.0, 1, "1"},
+        {0.0, 1, "0."},
+        {1.2, 6, "1.2"},
+        {0.1, 6, "0.1"},
+        {0.01, 6, "1.e-02"},
+        {0.001, 6, "1.e-03"},
+        {1000000.0, 6, "1.e+06"},
+        {9.99, 1, "10"},
+        {9.99, 2, "10."},
+        {99.9, 2, "100"},
+        {999.9, 3, "1000"},
+    };
+    char buffer[1024], *ret;
+    unsigned int i;
+    int err;
+
+    for (i = 0; i < ARRAY_SIZE(tests); ++i)
+    {
+        memset(buffer, 0xcc, sizeof(buffer));
+        err = _gcvt_s(buffer, sizeof(buffer), tests[i].value, tests[i].digits);
+        ok(!err, "%u: _gcvt_s returned %d\n", i, err);
+        ok(!strcmp(buffer, tests[i].expected), "%u: got %s, expected %s\n",
+                i, wine_dbgstr_a(buffer), tests[i].expected);
+
+        ret = _gcvt(tests[i].value, tests[i].digits, buffer);
+        ok(ret == buffer, "%u: _gcvt returned %p\n", i, ret);
+        ok(!strcmp(buffer, tests[i].expected), "%u: got %s, expected %s\n",
+                i, wine_dbgstr_a(buffer), tests[i].expected);
+    }
+
+    memset(buffer, 'X', sizeof(buffer));
+    SET_EXPECT(invalid_parameter_handler);
+    err = _gcvt_s(buffer, 5, 100.0, 4);
+    CHECK_CALLED(invalid_parameter_handler);
+    ok(err == ERANGE, "_gcvt_s returned %d\n", err);
+    ok(!buffer[0], "buffer was not cleared\n");
+    ok(buffer[5] == 'X', "_gcvt_s wrote past the buffer\n");
+
+    err = _gcvt_s(buffer, 6, 100.0, 4);
+    ok(!err, "_gcvt_s returned %d\n", err);
+    ok(!strcmp(buffer, "100."), "got %s\n", wine_dbgstr_a(buffer));
+    ok(buffer[6] == 'X', "_gcvt_s wrote past the buffer\n");
+}
+
 static void test_mbstowcs(void)
 {
     static const char mbs[] = { 0xc3, 0xa9, 0 };
@@ -856,5 +919,6 @@ START_TEST(string)
     test__mbbtype_l();
     test_strcmp();
     test__mbsncpy_s();
+    test_gcvt();
     test_mbstowcs();
 }

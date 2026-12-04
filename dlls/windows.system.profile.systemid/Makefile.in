@@ -1,6 +1,7 @@
 MODULE  = windows.system.profile.systemid.dll
-IMPORTS = combase
+IMPORTS = combase bcrypt
 
 SOURCES = \
 	classes.idl \
+	hardware_id.c \
 	main.c

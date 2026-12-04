@@ -44,6 +44,7 @@ namespace Windows.System.UserProfile {
 }
 namespace Windows.UI.ViewManagement {
     runtimeclass ApplicationView;
+    runtimeclass ApplicationViewScaling;
 }
 
 namespace Windows.ApplicationModel.DataTransfer {

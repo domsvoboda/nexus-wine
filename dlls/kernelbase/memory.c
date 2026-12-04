@@ -1584,6 +1584,28 @@ BOOL WINAPI GetSystemCpuSetInformation(SYSTEM_CPU_SET_INFORMATION *info, ULONG b
 
 
 /***********************************************************************
+ *           GetThreadSelectedCpuSets   (kernelbase.@)
+ */
+BOOL WINAPI GetThreadSelectedCpuSets( HANDLE thread, ULONG *cpu_set_ids, ULONG count, ULONG *required_count )
+{
+    TRACE( "thread %p, cpu_set_ids %p, count %lu, required_count %p.\n",
+           thread, cpu_set_ids, count, required_count );
+
+    if (!required_count || (!cpu_set_ids && count))
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    if (!GetThreadId( thread )) return FALSE;
+
+    /* Report the unassigned state until Wine implements explicit CPU sets.
+     * The current SetThreadSelectedCpuSets stub does not assign any IDs. */
+    *required_count = 0;
+    return TRUE;
+}
+
+
+/***********************************************************************
  *           SetThreadSelectedCpuSets   (kernelbase.@)
  */
 BOOL WINAPI SetThreadSelectedCpuSets(HANDLE thread, const ULONG *cpu_set_ids, ULONG count)

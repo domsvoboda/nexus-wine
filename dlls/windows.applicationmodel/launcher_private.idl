@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+#pragma makedep header
+#pragma winrt ns_prefix
+import "windows.applicationmodel.idl";
+
+namespace Windows.System
+{
+    typedef enum LaunchQuerySupportStatus LaunchQuerySupportStatus;
+    typedef enum LaunchQuerySupportType LaunchQuerySupportType;
+    typedef enum LaunchUriStatus LaunchUriStatus;
+    enum LaunchQuerySupportStatus
+    {
+        Available = 0,
+        AppNotInstalled = 1,
+        AppUnavailable = 2,
+        NotSupported = 3,
+        Unknown = 4
+    };
+    enum LaunchQuerySupportType { Uri = 0, UriForResults = 1 };
+    enum LaunchUriStatus { Success = 0, AppUnavailable = 1, ProtocolUnavailable = 2, Unknown = 3 };
+    interface ILauncherOptions;
+    interface ILaunchUriResult;
+    runtimeclass LaunchUriResult;
+    declare
+    {
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.LaunchQuerySupportStatus>;
+        interface Windows.Foundation.IAsyncOperation<Windows.System.LaunchQuerySupportStatus>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.LaunchUriResult *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.System.LaunchUriResult *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInfo *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInfo *> *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInfo *> *>;
+    }
+    [uuid(ec27a8df-f6d5-45ca-913a-70a40c5c8221)]
+    interface ILaunchUriResult : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] LaunchUriStatus *value);
+        [propget] HRESULT Result([out, retval] Windows.Foundation.Collections.ValueSet **value);
+    }
+    [uuid(59ba2fbb-24cb-4c02-a4c4-8294569d54f1)]
+    interface ILauncherStatics2 : IInspectable
+    {
+        HRESULT LaunchUriForResultsAsync([in] Windows.Foundation.Uri *uri, [in] ILauncherOptions *options, [out, retval] Windows.Foundation.IAsyncOperation<LaunchUriResult *> **operation);
+        HRESULT LaunchUriForResultsWithDataAsync([in] Windows.Foundation.Uri *uri, [in] ILauncherOptions *options, [in] Windows.Foundation.Collections.ValueSet *data, [out, retval] Windows.Foundation.IAsyncOperation<LaunchUriResult *> **operation);
+        HRESULT LaunchUriWithDataAsync([in] Windows.Foundation.Uri *uri, [in] ILauncherOptions *options, [in] Windows.Foundation.Collections.ValueSet *data, [out, retval] Windows.Foundation.IAsyncOperation<boolean> **operation);
+        HRESULT QueryUriSupportAsync([in] Windows.Foundation.Uri *uri, [in] LaunchQuerySupportType type, [out, retval] Windows.Foundation.IAsyncOperation<LaunchQuerySupportStatus> **operation);
+        HRESULT QueryUriSupportWithPackageFamilyNameAsync([in] Windows.Foundation.Uri *uri, [in] LaunchQuerySupportType type, [in] HSTRING family, [out, retval] Windows.Foundation.IAsyncOperation<LaunchQuerySupportStatus> **operation);
+        HRESULT QueryFileSupportAsync([in] Windows.Storage.StorageFile *file, [out, retval] Windows.Foundation.IAsyncOperation<LaunchQuerySupportStatus> **operation);
+        HRESULT QueryFileSupportWithPackageFamilyNameAsync([in] Windows.Storage.StorageFile *file, [in] HSTRING family, [out, retval] Windows.Foundation.IAsyncOperation<LaunchQuerySupportStatus> **operation);
+        HRESULT FindUriSchemeHandlersAsync([in] HSTRING scheme, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInfo *> *> **operation);
+        HRESULT FindUriSchemeHandlersWithLaunchUriTypeAsync([in] HSTRING scheme, [in] LaunchQuerySupportType type, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInfo *> *> **operation);
+        HRESULT FindFileHandlersAsync([in] HSTRING extension, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.ApplicationModel.AppInfo *> *> **operation);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    runtimeclass LaunchUriResult { [default] interface Windows.System.ILaunchUriResult; }
+}

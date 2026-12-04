@@ -30,6 +30,7 @@ typedef enum
 } RO_INIT_TYPE;
 
 DECLARE_HANDLE(APARTMENT_SHUTDOWN_REGISTRATION_COOKIE);
+typedef interface IApartmentShutdown IApartmentShutdown;
 
 #ifdef __cplusplus
 typedef struct {} *RO_REGISTRATION_COOKIE;
@@ -44,7 +45,11 @@ extern "C" {
 
 HRESULT WINAPI RoActivateInstance(HSTRING classid, IInspectable **instance);
 HRESULT WINAPI RoGetActivationFactory(HSTRING classid, REFIID iid, void **class_factory);
+HRESULT WINAPI RoGetApartmentIdentifier(UINT64 *identifier);
 HRESULT WINAPI RoInitialize(RO_INIT_TYPE type);
+HRESULT WINAPI RoRegisterForApartmentShutdown(IApartmentShutdown *callback, UINT64 *identifier,
+        APARTMENT_SHUTDOWN_REGISTRATION_COOKIE *cookie);
+HRESULT WINAPI RoUnregisterForApartmentShutdown(APARTMENT_SHUTDOWN_REGISTRATION_COOKIE cookie);
 void WINAPI RoUninitialize(void);
 
 #ifdef __cplusplus

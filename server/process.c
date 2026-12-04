@@ -1828,19 +1828,56 @@ DECL_HANDLER(get_process_idle_event)
     }
 }
 
+static struct event *create_process_shutdown_event(void)
+{
+    struct
+    {
+        struct security_descriptor sd;
+        unsigned int data[(3 * sizeof(struct sid) + sizeof(struct acl) + sizeof(struct ace)) / sizeof(unsigned int)];
+    } security = {0};
+    struct sid *sid = (struct sid *)security.data;
+    struct acl *dacl;
+
+    /* Only wineserver signals the event. Clients can obtain wait access. */
+    security.sd.control   = SE_DACL_PRESENT;
+    security.sd.owner_len = sid_len( &local_system_sid );
+    security.sd.group_len = sid_len( &local_system_sid );
+    security.sd.dacl_len  = sizeof(*dacl) + sizeof(struct ace) + sid_len( &world_sid );
+    sid = copy_sid( sid, &local_system_sid );
+    dacl = copy_sid( sid, &local_system_sid );
+    dacl->revision = ACL_REVISION;
+    dacl->size     = security.sd.dacl_len;
+    dacl->count    = 1;
+    set_ace( ace_first( dacl ), &world_sid, ACCESS_ALLOWED_ACE_TYPE, 0, SYNCHRONIZE );
+
+    return create_event( NULL, NULL, OBJ_PERMANENT, 1, 0, &security.sd );
+}
+
 /* make the current process a system process */
 DECL_HANDLER(make_process_system)
 {
     struct process *process;
     struct thread *thread;
 
-    if (!shutdown_event)
+    /* A null process handle requests the wait-only event without changing
+     * the caller's process classification. */
+    if (!req->handle)
     {
-        if (!(shutdown_event = create_event( NULL, NULL, OBJ_PERMANENT, 1, 0, NULL ))) return;
-        release_object( shutdown_event );
+        if (shutdown_event) reply->event = alloc_handle( current->process, shutdown_event, SYNCHRONIZE, 0 );
+        else set_error( STATUS_OBJECT_NAME_NOT_FOUND );
+        return;
     }
 
     if (!(process = get_process_from_handle( req->handle, PROCESS_SET_INFORMATION ))) return;
+    if (!shutdown_event)
+    {
+        if (!(shutdown_event = create_process_shutdown_event()))
+        {
+            release_object( process );
+            return;
+        }
+        release_object( shutdown_event );
+    }
 
     if (!(reply->event = alloc_handle( current->process, shutdown_event, SYNCHRONIZE, 0 )))
     {

@@ -1,0 +1,6 @@
+TESTDLL = windows.applicationmodel.resources.core.dll
+IMPORTS = combase uuid
+
+SOURCES = \
+	context.c \
+	manager.c

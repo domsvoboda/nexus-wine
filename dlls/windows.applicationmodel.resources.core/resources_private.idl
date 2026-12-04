@@ -1,0 +1,91 @@
+/* Internal ABI declarations for ResourceContext. */
+#pragma makedep header
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+import "windows.foundation.idl";
+import "eventtoken.idl";
+
+namespace Windows.Foundation.Collections {
+    declare {
+        interface Windows.Foundation.Collections.MapChangedEventHandler<HSTRING, HSTRING>;
+        interface Windows.Foundation.Collections.IObservableMap<HSTRING, HSTRING>;
+    }
+}
+namespace Wine.Resources {
+    interface IResourceMap;
+    interface IResourceCandidate;
+    interface IResourceContext;
+    [uuid(af5207d9-c433-4764-b3fd-8fa6bfbcbadc)]
+    interface IResourceCandidate : IInspectable
+    {
+        [propget] HRESULT Qualifiers([out, retval] IInspectable **value);
+        [propget] HRESULT IsMatch([out, retval] boolean *value);
+        [propget] HRESULT IsMatchAsDefault([out, retval] boolean *value);
+        [propget] HRESULT IsDefault([out, retval] boolean *value);
+        [propget] HRESULT ValueAsString([out, retval] HSTRING *value);
+        HRESULT GetValueAsFileAsync([out, retval] IInspectable **value);
+        HRESULT GetQualifierValue([in] HSTRING name, [out, retval] HSTRING *value);
+    }
+    [uuid(72284824-db8c-42f8-b08c-53ff357dad82)]
+    interface IResourceMap : IInspectable
+    {
+        [propget] HRESULT Uri([out, retval] IInspectable **value);
+        HRESULT GetValue([in] HSTRING name, [out, retval] IResourceCandidate **value);
+        HRESULT GetValueForContext([in] HSTRING name, [in] IResourceContext *context, [out, retval] IResourceCandidate **value);
+        HRESULT GetSubtree([in] HSTRING name, [out, retval] IResourceMap **value);
+    }
+    [uuid(f744d97b-9988-44fb-abd6-5378844cfa8b)]
+    interface IResourceManager : IInspectable
+    {
+        [propget] HRESULT MainResourceMap([out, retval] IResourceMap **value);
+        [propget] HRESULT AllResourceMaps([out, retval] IInspectable **value);
+        [propget] HRESULT DefaultContext([out, retval] IResourceContext **value);
+        HRESULT LoadPriFiles([in] IInspectable *files);
+        HRESULT UnloadPriFiles([in] IInspectable *files);
+    }
+    [uuid(1cc0fdfc-69ee-4e43-9901-47f12687baf7)]
+    interface IResourceManagerStatics : IInspectable
+    {
+        [propget] HRESULT Current([out, retval] IResourceManager **value);
+        HRESULT IsResourceReference([in] HSTRING name, [out, retval] boolean *value);
+    }
+    [uuid(08524908-16ef-45ad-a602-293637d7e61a)]
+    interface IResourceLoader : IInspectable
+    {
+        HRESULT GetString([in] HSTRING resource, [out, retval] HSTRING *value);
+    }
+    [uuid(c33a3603-69dc-4285-a077-d5c0e47ccbe8)]
+    interface IResourceLoaderFactory : IInspectable
+    {
+        HRESULT CreateResourceLoaderByName([in] HSTRING name, [out, retval] Wine.Resources.IResourceLoader **value);
+    }
+    [uuid(0cc04141-6466-4989-9494-0b82dfc53f1f)]
+    interface IResourceLoaderStatics2 : IInspectable
+    {
+        HRESULT GetForCurrentView([out, retval] Wine.Resources.IResourceLoader **value);
+        HRESULT GetForCurrentViewWithName([in] HSTRING name, [out, retval] Wine.Resources.IResourceLoader **value);
+        HRESULT GetForViewIndependentUse([out, retval] Wine.Resources.IResourceLoader **value);
+        HRESULT GetForViewIndependentUseWithName([in] HSTRING name, [out, retval] Wine.Resources.IResourceLoader **value);
+    }
+    [uuid(2fa22f4b-707e-4b27-ad0d-d0d8cd468fd2)]
+    interface IResourceContext : IInspectable
+    {
+        [propget] HRESULT QualifierValues([out, retval] Windows.Foundation.Collections.IObservableMap<HSTRING, HSTRING> **value);
+        HRESULT Reset();
+        HRESULT ResetQualifierValues([in] IInspectable *names);
+        HRESULT OverrideToMatch([in] IInspectable *qualifiers);
+        HRESULT Clone([out, retval] IResourceContext **value);
+        [propget] HRESULT Languages([out, retval] Windows.Foundation.Collections.IVectorView<HSTRING> **value);
+        [propput] HRESULT Languages([in] Windows.Foundation.Collections.IVectorView<HSTRING> *value);
+    }
+    [uuid(41f752ef-12af-41b9-ab36-b1eb4b512460)]
+    interface IResourceContextStatics2 : IInspectable
+    {
+        HRESULT GetForCurrentView([out, retval] IResourceContext **value);
+        HRESULT SetGlobalQualifierValue([in] HSTRING key, [in] HSTRING value);
+        HRESULT ResetGlobalQualifierValues();
+        HRESULT ResetGlobalQualifierValuesForSpecifiedQualifiers([in] IInspectable *names);
+        HRESULT GetForViewIndependentUse([out, retval] IResourceContext **value);
+    }
+}

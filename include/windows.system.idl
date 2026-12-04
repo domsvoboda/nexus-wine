@@ -39,11 +39,46 @@ namespace Windows.Storage.Streams {
 
 namespace Windows.System
 {
+    runtimeclass AppMemoryReport;
+    runtimeclass ProcessMemoryReport;
+
+    [uuid(6d65339b-4d6f-45bc-9c5e-e49b3ff2758d), exclusiveto(Windows.System.AppMemoryReport),
+     contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    interface IAppMemoryReport : IInspectable
+    {
+        [propget] HRESULT PrivateCommitUsage([out, retval] UINT64 *value);
+        [propget] HRESULT PeakPrivateCommitUsage([out, retval] UINT64 *value);
+        [propget] HRESULT TotalCommitUsage([out, retval] UINT64 *value);
+        [propget] HRESULT TotalCommitLimit([out, retval] UINT64 *value);
+    }
+
+    [uuid(087305a8-9b70-4782-8741-3a982b6ce5e4), exclusiveto(Windows.System.ProcessMemoryReport),
+     contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    interface IProcessMemoryReport : IInspectable
+    {
+        [propget] HRESULT PrivateWorkingSetUsage([out, retval] UINT64 *value);
+        [propget] HRESULT TotalWorkingSetUsage([out, retval] UINT64 *value);
+    }
+
+    [uuid(6eee351f-6d62-423f-9479-b01f9c9f7669), contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    interface IMemoryManagerStatics2 : IInspectable
+    {
+        HRESULT GetAppMemoryReport([out, retval] Windows.System.AppMemoryReport **value);
+        HRESULT GetProcessMemoryReport([out, retval] Windows.System.ProcessMemoryReport **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass AppMemoryReport { [default] interface Windows.System.IAppMemoryReport; }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile)]
+    runtimeclass ProcessMemoryReport { [default] interface Windows.System.IProcessMemoryReport; }
+
     typedef enum DispatcherQueuePriority DispatcherQueuePriority;
     typedef enum ProcessorArchitecture ProcessorArchitecture;
     typedef enum UserAuthenticationStatus UserAuthenticationStatus;
     typedef enum UserPictureSize UserPictureSize;
     typedef enum UserType UserType;
+    typedef enum UserWatcherStatus UserWatcherStatus;
     typedef enum VirtualKey VirtualKey;
     typedef enum VirtualKeyModifiers VirtualKeyModifiers;
 
@@ -56,6 +91,9 @@ namespace Windows.System
     interface IDispatcherQueueTimer;
     interface IUser;
     interface IUserStatics;
+    interface IUserPicker;
+    interface IUserPickerStatics;
+    interface IUserWatcher;
     interface IUserChangedEventArgs;
     interface IUserChangedEventArgs2;
 
@@ -64,10 +102,18 @@ namespace Windows.System
     runtimeclass DispatcherQueueShutdownStartingEventArgs;
     runtimeclass DispatcherQueueTimer;
     runtimeclass User;
+    runtimeclass UserPicker;
     runtimeclass UserChangedEventArgs;
 
     declare
     {
+        interface Windows.Foundation.IAsyncOperation<Windows.System.User *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.System.User *>;
+        interface Windows.Foundation.Collections.IVectorView<Windows.System.User *>;
+        interface Windows.Foundation.Collections.IIterable<Windows.System.User *>;
+        interface Windows.Foundation.Collections.IIterator<Windows.System.User *>;
+        interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *>;
+        interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Foundation.Collections.IPropertySet *>;
         interface Windows.Foundation.AsyncOperationCompletedHandler<Windows.Storage.Streams.IRandomAccessStreamReference *>;
         interface Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IPropertySet *>;
@@ -480,6 +526,81 @@ namespace Windows.System
 
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
+        exclusiveto(Windows.System.User),
+        uuid(155eb23b-242a-45e0-a2e9-3171fc6a7fdd)
+    ]
+    interface IUserStatics : IInspectable
+    {
+        HRESULT CreateWatcher([out, retval] IInspectable **value);
+        HRESULT FindAllAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *> **value);
+        HRESULT FindAllAsyncByType([in] Windows.System.UserType type, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *> **value);
+        HRESULT FindAllAsyncByTypeAndStatus([in] Windows.System.UserType type, [in] Windows.System.UserAuthenticationStatus status, [out, retval] Windows.Foundation.IAsyncOperation<Windows.Foundation.Collections.IVectorView<Windows.System.User *> *> **value);
+        HRESULT GetFromId([in] HSTRING id, [out, retval] Windows.System.User **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.System.UserPicker),
+     uuid(7d548008-f1e3-4a6c-8ddc-a9bb0f488aed)]
+    interface IUserPicker : IInspectable
+    {
+        [propget] HRESULT AllowGuestAccounts([out, retval] boolean *value);
+        [propput] HRESULT AllowGuestAccounts([in] boolean value);
+        [propget] HRESULT SuggestedSelectedUser([out, retval] Windows.System.User **value);
+        [propput] HRESULT SuggestedSelectedUser([in] Windows.System.User *value);
+        HRESULT PickSingleUserAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.System.User *> **value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.System.UserPicker),
+     uuid(de3290dc-7e73-4df6-a1ae-4d7eca82b40d)]
+    interface IUserPickerStatics : IInspectable
+    {
+        HRESULT IsSupported([out, retval] boolean *value);
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), activatable(Windows.Foundation.UniversalApiContract, 3.0),
+     static(Windows.System.IUserPickerStatics, Windows.Foundation.UniversalApiContract, 3.0), marshaling_behavior(agile)]
+    runtimeclass UserPicker
+    {
+        [default] interface Windows.System.IUserPicker;
+    }
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum UserWatcherStatus
+    {
+        Created = 0,
+        Started = 1,
+        EnumerationCompleted = 2,
+        Stopping = 3,
+        Stopped = 4,
+        Aborted = 5
+    };
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
+        uuid(155eb23b-242a-45e0-a2e9-3171fc6a7fbb)
+    ]
+    interface IUserWatcher : IInspectable
+    {
+        [propget] HRESULT Status([out, retval] UserWatcherStatus *value);
+        HRESULT Start();
+        HRESULT Stop();
+        HRESULT add_Added([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Added([in] EventRegistrationToken token);
+        HRESULT add_Removed([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Removed([in] EventRegistrationToken token);
+        HRESULT add_Updated([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Updated([in] EventRegistrationToken token);
+        HRESULT add_AuthenticationStatusChanged([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_AuthenticationStatusChanged([in] EventRegistrationToken token);
+        HRESULT add_AuthenticationStatusChanging([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_AuthenticationStatusChanging([in] EventRegistrationToken token);
+        HRESULT add_EnumerationCompleted([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_EnumerationCompleted([in] EventRegistrationToken token);
+        HRESULT add_Stopped([in] IUnknown *handler, [out, retval] EventRegistrationToken *token);
+        HRESULT remove_Stopped([in] EventRegistrationToken token);
+    }
+
+    [
+        contract(Windows.Foundation.UniversalApiContract, 1.0),
         exclusiveto(Windows.System.UserChangedEventArgs),
         uuid(086459dc-18c6-48db-bc99-724fb9203ccc)
     ]
@@ -532,7 +653,7 @@ namespace Windows.System
     [
         contract(Windows.Foundation.UniversalApiContract, 1.0),
         marshaling_behavior(agile),
-        /* static(Windows.System.IUserStatics, Windows.Foundation.UniversalApiContract, 1.0), */
+        static(Windows.System.IUserStatics, Windows.Foundation.UniversalApiContract, 1.0),
         threading(both),
     ]
     runtimeclass User

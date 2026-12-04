@@ -24,6 +24,8 @@
 
 WINE_DEFAULT_DEBUG_CHANNEL(gamebar);
 
+extern IActivationFactory *gamechat_overlay_factory;
+
 static EventRegistrationToken dummy_token = {.value = 0xdeadbeef};
 
 struct gamebar_statics
@@ -213,6 +215,9 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING class_str, IActivationFactory **
 
     if (!wcscmp( buffer, RuntimeClass_Windows_Gaming_UI_GameBar ))
         IActivationFactory_QueryInterface( gamebar_factory, &IID_IActivationFactory, (void **)factory );
+
+    if (!wcscmp( buffer, RuntimeClass_Windows_Gaming_UI_GameChatOverlay ))
+        IActivationFactory_QueryInterface( gamechat_overlay_factory, &IID_IActivationFactory, (void **)factory );
 
     if (*factory) return S_OK;
     return CLASS_E_CLASSNOTAVAILABLE;

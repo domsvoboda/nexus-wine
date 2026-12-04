@@ -1,0 +1,17 @@
+MODULE = windows.gaming.xboxlive.storage.dll
+IMPORTS = combase ole32 advapi32
+SOURCES = \
+	blob_map.c \
+	blob_info.c \
+	classes.idl \
+	container.c \
+	container_info.c \
+	query.c \
+	main.c \
+	provider.c \
+	runtime.c \
+	result.c \
+	read.c \
+	submit.c \
+	async.c \
+	vector.c
