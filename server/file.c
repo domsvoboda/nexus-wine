@@ -288,26 +288,30 @@ static int xattr_fset( int filedes, const char *name, void *value, size_t size )
 #endif
 }
 
-static void set_xattr_sd( int fd, const struct security_descriptor *sd )
+static int set_xattr_sd( int fd, const struct security_descriptor *sd )
 {
     char buffer[XATTR_SIZE_MAX];
     int present, len;
     const struct acl *dacl;
 
     /* there's no point in storing the security descriptor if there's no DACL */
-    if (!sd) return;
+    if (!sd) return 1;
     dacl = sd_get_dacl( sd, &present );
-    if (!present || !dacl) return;
+    if (!present || !dacl) return 1;
 
     len = 2 + sizeof(struct security_descriptor) + sd->owner_len +
           sd->group_len + sd->sacl_len + sd->dacl_len;
-    if (len > XATTR_SIZE_MAX) return;
+    if (len > XATTR_SIZE_MAX)
+    {
+        errno = E2BIG;
+        return 0;
+    }
 
     /* include the descriptor revision and resource manager control bits */
     buffer[0] = SECURITY_DESCRIPTOR_REVISION;
     buffer[1] = 0;
     memcpy( &buffer[2], sd, len - 2 );
-    xattr_fset( fd, WINE_XATTR_SD, buffer, len );
+    return xattr_fset( fd, WINE_XATTR_SD, buffer, len ) != -1;
 }
 
 static struct object *create_file( struct fd *root, const char *nameptr, data_size_t len,
@@ -319,6 +323,7 @@ static struct object *create_file( struct fd *root, const char *nameptr, data_si
     struct object *obj = NULL;
     struct fd *fd;
     int flags;
+    int created_directory;
     char *name;
     mode_t mode;
 
@@ -350,6 +355,8 @@ static struct object *create_file( struct fd *root, const char *nameptr, data_si
         if (!owner)
             owner = token_get_owner( current->process->token );
         mode = sd_to_mode( sd, owner );
+        /* Allow initial security metadata storage; set_file_sd removes temporary write access. */
+        if (options & FILE_DIRECTORY_FILE) mode |= S_IRUSR | S_IWUSR;
     }
     else if (options & FILE_DIRECTORY_FILE)
         mode = (attrs & FILE_ATTRIBUTE_READONLY) ? 0555 : 0777;
@@ -369,11 +376,22 @@ static struct object *create_file( struct fd *root, const char *nameptr, data_si
     access = map_access( access, &file_type.mapping );
 
     /* FIXME: should set error to STATUS_OBJECT_NAME_COLLISION if file existed before */
-    fd = open_fd( root, name, nt_name, flags | O_NONBLOCK, &mode, access, sharing, options );
+    fd = open_fd( root, name, nt_name, flags | O_NONBLOCK, &mode, access, sharing, options,
+                  &created_directory );
     if (!fd) goto done;
 
     if (S_ISDIR(mode))
-        obj = create_dir_obj( fd, access, mode, sd );
+    {
+        obj = create_dir_obj( fd, access, mode, created_directory ? sd : NULL );
+        if (obj && !created_directory)
+        {
+            if (!obj->ops->get_sd( obj ) || !check_object_access( NULL, obj, &access ))
+            {
+                release_object( obj );
+                obj = NULL;
+            }
+        }
+    }
     else if (S_ISCHR(mode) && is_serial_fd( fd ))
         obj = create_serial( fd );
     else
@@ -496,13 +514,12 @@ static void convert_generic_sd( struct security_descriptor *sd )
     dacl = sd_get_dacl( sd, &present );
     if (present && dacl)
     {
-        const struct ace *ace = (const struct ace *)(dacl + 1);
+        struct ace *ace = ace_first( dacl );
         ULONG i;
 
         for (i = 0; i < dacl->count; i++, ace = ace_next( ace ))
         {
-            DWORD *mask = (DWORD *)(ace + 1);
-            *mask = map_access( *mask, &file_type.mapping );
+            ace->mask = map_access( ace->mask, &file_type.mapping );
         }
     }
 }
@@ -700,8 +717,31 @@ int set_file_sd( struct object *obj, struct fd *fd, mode_t *mode, uid_t *uid,
             /* keep the bits that we don't map to access rights in the ACL */
             new_mode = st.st_mode & (S_ISUID|S_ISGID|S_ISVTX);
             new_mode |= sd_to_mode( new_sd, owner );
+            /* Reopening directories for security queries requires owner read access. */
+            if (S_ISDIR(st.st_mode)) new_mode |= S_IRUSR;
 
-            if (((st.st_mode ^ new_mode) & (S_IRWXU|S_IRWXG|S_IRWXO)) && fchmod( unix_fd, new_mode ) == -1)
+            /* Directory xattrs need write permission, which must not persist when the DACL
+             * denies child creation. Store the descriptor before applying the final mode. */
+            if (S_ISDIR(st.st_mode))
+            {
+                if (fchmod( unix_fd, new_mode | S_IWUSR ) == -1)
+                {
+                    free( new_sd );
+                    file_set_error();
+                    return 0;
+                }
+                if (!set_xattr_sd( unix_fd, new_sd ) && !(sd_to_mode( new_sd, owner ) & S_IRUSR))
+                {
+                    /* Without a persisted DACL, extra Unix read permission would grant listing. */
+                    file_set_error();
+                    fchmod( unix_fd, sd_to_mode( new_sd, owner ) );
+                    free( new_sd );
+                    return 0;
+                }
+            }
+
+            if ((S_ISDIR(st.st_mode) || ((st.st_mode ^ new_mode) & (S_IRWXU|S_IRWXG|S_IRWXO))) &&
+                fchmod( unix_fd, new_mode ) == -1)
             {
                 free( new_sd );
                 file_set_error();
@@ -711,8 +751,9 @@ int set_file_sd( struct object *obj, struct fd *fd, mode_t *mode, uid_t *uid,
             *mode = (*mode & S_IFMT) | new_mode;
          }
 
-        /* extended attributes are set after the file mode, to ensure it stays in sync */
-        set_xattr_sd( unix_fd, new_sd );
+        /* Other objects retain the existing mode-before-xattr update order. */
+        if (!(S_ISDIR(st.st_mode) && (set_info & DACL_SECURITY_INFORMATION)))
+            set_xattr_sd( unix_fd, new_sd );
 
         free( obj->sd );
         obj->sd = new_sd;

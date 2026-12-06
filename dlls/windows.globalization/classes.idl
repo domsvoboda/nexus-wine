@@ -38,3 +38,6 @@ namespace Windows.Globalization {
     runtimeclass GeographicRegion;
     runtimeclass ApplicationLanguages;
 }
+
+import "windows.globalization.datetimeformatting.idl";
+namespace Windows.Globalization.DateTimeFormatting { runtimeclass DateTimeFormatter; }

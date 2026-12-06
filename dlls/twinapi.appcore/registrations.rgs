@@ -1,0 +1,20 @@
+HKLM
+{
+    NoRemove Software
+    {
+        NoRemove Microsoft
+        {
+            NoRemove WindowsRuntime
+            {
+                NoRemove ActivatableClassId
+                {
+                    ForceRemove Windows.Devices.Sensors.Accelerometer { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.Devices.Sensors.SimpleOrientationSensor { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.Devices.Sensors.OrientationSensor { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.Devices.Sensors.Gyrometer { val 'DllPath' = s '%MODULE%' }
+                    ForceRemove Windows.System.MemoryManager { val 'DllPath' = s '%MODULE%' }
+                }
+            }
+        }
+    }
+}

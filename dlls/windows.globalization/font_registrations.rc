@@ -1,0 +1,4 @@
+/* @makedep: font_registrations.rgs */
+#include "windef.h"
+#include "winuser.h"
+1 WINE_REGISTRY font_registrations.rgs

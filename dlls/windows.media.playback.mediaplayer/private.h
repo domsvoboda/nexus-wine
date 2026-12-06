@@ -38,6 +38,103 @@
 #include "windows.media.playback.h"
 #include "systemmediatransportcontrolsinterop.h"
 
+/* These interfaces are not yet declared by the public Media.Playback IDL.
+ * Preserve the Windows vtable order. Unsupported runtime classes use their
+ * IInspectable ABI pointer types here. */
+enum media_playback_state
+{
+    MediaPlaybackState_None,
+    MediaPlaybackState_Opening,
+    MediaPlaybackState_Buffering,
+    MediaPlaybackState_Playing,
+    MediaPlaybackState_Paused,
+};
+typedef enum media_playback_state MediaPlaybackState;
+
+DEFINE_GUID(IID_IMediaPlayer3, 0xee0660da, 0x031b, 0x4feb, 0xbd, 0x9b, 0x92, 0xe0, 0xa0, 0xa8, 0xd2, 0x99);
+typedef struct IMediaPlaybackSession IMediaPlaybackSession;
+typedef struct IMediaPlayer3 { const struct IMediaPlayer3Vtbl *lpVtbl; } IMediaPlayer3;
+struct IMediaPlayer3Vtbl
+{
+    HRESULT (WINAPI *QueryInterface)(IMediaPlayer3 *iface, REFIID iid, void **out);
+    ULONG (WINAPI *AddRef)(IMediaPlayer3 *iface);
+    ULONG (WINAPI *Release)(IMediaPlayer3 *iface);
+    HRESULT (WINAPI *GetIids)(IMediaPlayer3 *iface, ULONG *count, IID **iids);
+    HRESULT (WINAPI *GetRuntimeClassName)(IMediaPlayer3 *iface, HSTRING *name);
+    HRESULT (WINAPI *GetTrustLevel)(IMediaPlayer3 *iface, TrustLevel *level);
+    HRESULT (WINAPI *IsMutedChanged)(IMediaPlayer3 *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemoveIsMutedChanged)(IMediaPlayer3 *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *SourceChanged)(IMediaPlayer3 *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemoveSourceChanged)(IMediaPlayer3 *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *AudioBalance)(IMediaPlayer3 *iface, DOUBLE *value);
+    HRESULT (WINAPI *SetAudioBalance)(IMediaPlayer3 *iface, DOUBLE value);
+    HRESULT (WINAPI *RealTimePlayback)(IMediaPlayer3 *iface, boolean *value);
+    HRESULT (WINAPI *SetRealTimePlayback)(IMediaPlayer3 *iface, boolean value);
+    HRESULT (WINAPI *StereoscopicVideoRenderMode)(IMediaPlayer3 *iface, INT32 *value);
+    HRESULT (WINAPI *SetStereoscopicVideoRenderMode)(IMediaPlayer3 *iface, INT32 value);
+    HRESULT (WINAPI *BreakManager)(IMediaPlayer3 *iface, IInspectable **value);
+    HRESULT (WINAPI *CommandManager)(IMediaPlayer3 *iface, IInspectable **value);
+    HRESULT (WINAPI *AudioDevice)(IMediaPlayer3 *iface, IInspectable **value);
+    HRESULT (WINAPI *SetAudioDevice)(IMediaPlayer3 *iface, IInspectable *value);
+    HRESULT (WINAPI *TimelineController)(IMediaPlayer3 *iface, IInspectable **value);
+    HRESULT (WINAPI *SetTimelineController)(IMediaPlayer3 *iface, IInspectable *value);
+    HRESULT (WINAPI *TimelineControllerPositionOffset)(IMediaPlayer3 *iface, TimeSpan *value);
+    HRESULT (WINAPI *SetTimelineControllerPositionOffset)(IMediaPlayer3 *iface, TimeSpan value);
+    HRESULT (WINAPI *PlaybackSession)(IMediaPlayer3 *iface, IMediaPlaybackSession **value);
+    HRESULT (WINAPI *StepForwardOneFrame)(IMediaPlayer3 *iface);
+    HRESULT (WINAPI *StepBackwardOneFrame)(IMediaPlayer3 *iface);
+    HRESULT (WINAPI *GetAsCastingSource)(IMediaPlayer3 *iface, IInspectable **value);
+};
+DEFINE_GUID(IID_IMediaPlaybackSession, 0xc32b683d, 0x0407, 0x41ba, 0x89, 0x46, 0x8b, 0x34, 0x5a, 0x5a, 0x54, 0x35);
+struct IMediaPlaybackSession { const struct IMediaPlaybackSessionVtbl *lpVtbl; };
+struct IMediaPlaybackSessionVtbl
+{
+    HRESULT (WINAPI *QueryInterface)(IMediaPlaybackSession *iface, REFIID iid, void **out);
+    ULONG (WINAPI *AddRef)(IMediaPlaybackSession *iface);
+    ULONG (WINAPI *Release)(IMediaPlaybackSession *iface);
+    HRESULT (WINAPI *GetIids)(IMediaPlaybackSession *iface, ULONG *count, IID **iids);
+    HRESULT (WINAPI *GetRuntimeClassName)(IMediaPlaybackSession *iface, HSTRING *name);
+    HRESULT (WINAPI *GetTrustLevel)(IMediaPlaybackSession *iface, TrustLevel *level);
+    HRESULT (WINAPI *PlaybackStateChanged)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemovePlaybackStateChanged)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *PlaybackRateChanged)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemovePlaybackRateChanged)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *SeekCompleted)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemoveSeekCompleted)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *BufferingStarted)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemoveBufferingStarted)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *BufferingEnded)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemoveBufferingEnded)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *BufferingProgressChanged)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemoveBufferingProgressChanged)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *DownloadProgressChanged)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemoveDownloadProgressChanged)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *NaturalDurationChanged)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemoveNaturalDurationChanged)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *PositionChanged)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemovePositionChanged)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *NaturalVideoSizeChanged)(IMediaPlaybackSession *iface, IUnknown *handler, EventRegistrationToken *token);
+    HRESULT (WINAPI *RemoveNaturalVideoSizeChanged)(IMediaPlaybackSession *iface, EventRegistrationToken token);
+    HRESULT (WINAPI *MediaPlayer)(IMediaPlaybackSession *iface, IMediaPlayer **value);
+    HRESULT (WINAPI *NaturalDuration)(IMediaPlaybackSession *iface, TimeSpan *value);
+    HRESULT (WINAPI *Position)(IMediaPlaybackSession *iface, TimeSpan *value);
+    HRESULT (WINAPI *SetPosition)(IMediaPlaybackSession *iface, TimeSpan value);
+    HRESULT (WINAPI *PlaybackState)(IMediaPlaybackSession *iface, MediaPlaybackState *value);
+    HRESULT (WINAPI *CanSeek)(IMediaPlaybackSession *iface, boolean *value);
+    HRESULT (WINAPI *CanPause)(IMediaPlaybackSession *iface, boolean *value);
+    HRESULT (WINAPI *IsProtected)(IMediaPlaybackSession *iface, boolean *value);
+    HRESULT (WINAPI *PlaybackRate)(IMediaPlaybackSession *iface, DOUBLE *value);
+    HRESULT (WINAPI *SetPlaybackRate)(IMediaPlaybackSession *iface, DOUBLE value);
+    HRESULT (WINAPI *BufferingProgress)(IMediaPlaybackSession *iface, DOUBLE *value);
+    HRESULT (WINAPI *DownloadProgress)(IMediaPlaybackSession *iface, DOUBLE *value);
+    HRESULT (WINAPI *NaturalVideoHeight)(IMediaPlaybackSession *iface, UINT32 *value);
+    HRESULT (WINAPI *NaturalVideoWidth)(IMediaPlaybackSession *iface, UINT32 *value);
+    HRESULT (WINAPI *NormalizedSourceRect)(IMediaPlaybackSession *iface, Rect *value);
+    HRESULT (WINAPI *SetNormalizedSourceRect)(IMediaPlaybackSession *iface, Rect value);
+    HRESULT (WINAPI *StereoscopicVideoPackingMode)(IMediaPlaybackSession *iface, INT32 *value);
+    HRESULT (WINAPI *SetStereoscopicVideoPackingMode)(IMediaPlaybackSession *iface, INT32 value);
+};
+
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \
     {                                                                                              \

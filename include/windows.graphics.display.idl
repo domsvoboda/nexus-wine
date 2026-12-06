@@ -1,0 +1,90 @@
+/* Windows.Graphics.Display WinRT interfaces.
+ *
+ * Copyright 2026
+ *
+ * This library is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation; either version 2.1, or any later version.
+ */
+#ifdef __WIDL__
+#pragma winrt ns_prefix
+#endif
+import "inspectable.idl";
+import "eventtoken.idl";
+import "windowscontracts.idl";
+import "windows.foundation.idl";
+import "windows.storage.streams.idl";
+
+namespace Windows.Graphics.Display
+{
+    typedef enum DisplayOrientations DisplayOrientations;
+    typedef enum ResolutionScale ResolutionScale;
+    interface IDisplayInformation;
+    interface IDisplayInformation2;
+    interface IDisplayInformation4;
+    interface IDisplayInformationStatics;
+    runtimeclass DisplayInformation;
+
+    declare { interface Windows.Foundation.TypedEventHandler<Windows.Graphics.Display.DisplayInformation *, IInspectable *>; }
+
+    [flags, contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum DisplayOrientations { None = 0, Landscape = 1, Portrait = 2, LandscapeFlipped = 4, PortraitFlipped = 8 };
+    [contract(Windows.Foundation.UniversalApiContract, 1.0)]
+    enum ResolutionScale { Invalid = 0, Scale100Percent = 100, Scale125Percent = 125, Scale150Percent = 150,
+                           Scale200Percent = 200, Scale400Percent = 400 };
+
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.Graphics.Display.DisplayInformation),
+     uuid(bed112ae-adc3-4dc9-ae65-851f4d7d4799)]
+    interface IDisplayInformation : IInspectable
+    {
+        [propget] HRESULT CurrentOrientation([out, retval] Windows.Graphics.Display.DisplayOrientations *value);
+        [propget] HRESULT NativeOrientation([out, retval] Windows.Graphics.Display.DisplayOrientations *value);
+        [eventadd] HRESULT OrientationChanged([in] Windows.Foundation.TypedEventHandler<Windows.Graphics.Display.DisplayInformation *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT OrientationChanged([in] EventRegistrationToken token);
+        [propget] HRESULT ResolutionScale([out, retval] Windows.Graphics.Display.ResolutionScale *value);
+        [propget] HRESULT LogicalDpi([out, retval] FLOAT *value);
+        [propget] HRESULT RawDpiX([out, retval] FLOAT *value);
+        [propget] HRESULT RawDpiY([out, retval] FLOAT *value);
+        [eventadd] HRESULT DpiChanged([in] Windows.Foundation.TypedEventHandler<Windows.Graphics.Display.DisplayInformation *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DpiChanged([in] EventRegistrationToken token);
+        [propget] HRESULT StereoEnabled([out, retval] boolean *value);
+        [eventadd] HRESULT StereoEnabledChanged([in] Windows.Foundation.TypedEventHandler<Windows.Graphics.Display.DisplayInformation *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT StereoEnabledChanged([in] EventRegistrationToken token);
+        HRESULT GetColorProfileAsync([out, retval] Windows.Foundation.IAsyncOperation<Windows.Storage.Streams.IRandomAccessStream *> **value);
+        [eventadd] HRESULT ColorProfileChanged([in] Windows.Foundation.TypedEventHandler<Windows.Graphics.Display.DisplayInformation *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT ColorProfileChanged([in] EventRegistrationToken token);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.Graphics.Display.DisplayInformation),
+     uuid(4dcd0021-fad1-4b8e-8edf-775887b8bf19)]
+    interface IDisplayInformation2 : IInspectable
+        requires Windows.Graphics.Display.IDisplayInformation
+    {
+        [propget] HRESULT RawPixelsPerViewPixel([out, retval] DOUBLE *value);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 3.0), exclusiveto(Windows.Graphics.Display.DisplayInformation),
+     uuid(c972ce2f-1242-46be-b536-e1aafe9e7acf)]
+    interface IDisplayInformation4 : IInspectable
+        requires Windows.Graphics.Display.IDisplayInformation
+    {
+        [propget] HRESULT ScreenWidthInRawPixels([out, retval] UINT32 *value);
+        [propget] HRESULT ScreenHeightInRawPixels([out, retval] UINT32 *value);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), exclusiveto(Windows.Graphics.Display.DisplayInformation),
+     uuid(c6a02a6c-d452-44dc-ba07-96f3c6adf9d1)]
+    interface IDisplayInformationStatics : IInspectable
+    {
+        HRESULT GetForCurrentView([out, retval] Windows.Graphics.Display.DisplayInformation **value);
+        [propget] HRESULT AutoRotationPreferences([out, retval] Windows.Graphics.Display.DisplayOrientations *value);
+        [propput] HRESULT AutoRotationPreferences([in] Windows.Graphics.Display.DisplayOrientations value);
+        [eventadd] HRESULT DisplayContentsInvalidated([in] Windows.Foundation.TypedEventHandler<Windows.Graphics.Display.DisplayInformation *, IInspectable *> *handler, [out, retval] EventRegistrationToken *token);
+        [eventremove] HRESULT DisplayContentsInvalidated([in] EventRegistrationToken token);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 1.0), marshaling_behavior(agile),
+     static(Windows.Graphics.Display.IDisplayInformationStatics, Windows.Foundation.UniversalApiContract, 1.0)]
+    runtimeclass DisplayInformation
+    {
+        [default] interface Windows.Graphics.Display.IDisplayInformation;
+        interface Windows.Graphics.Display.IDisplayInformation2;
+        [contract(Windows.Foundation.UniversalApiContract, 3.0)] interface Windows.Graphics.Display.IDisplayInformation4;
+    }
+}

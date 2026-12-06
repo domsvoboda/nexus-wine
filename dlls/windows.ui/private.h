@@ -30,16 +30,49 @@
 #include "activation.h"
 
 #define WIDL_using_Windows_Foundation
+#define WIDL_using_Windows_Foundation_Collections
 #include "windows.foundation.h"
 #define WIDL_using_Windows_UI
+#define WIDL_using_Windows_UI_Core
+#define WIDL_using_Windows_UI_Input
+#define WIDL_using_Windows_System
+#define WIDL_using_Windows_Devices_Input
 #include "windows.ui.h"
 #define WIDL_using_Windows_UI_ViewManagement
 #include "windows.ui.viewmanagement.h"
 
+#include "windows.ui.core.h"
+#include "windows.ui.input.h"
+#define WIDL_using_Windows_Graphics_Display
+#include "windows.graphics.display.h"
+#include "windows.devices.input.h"
+
+extern IActivationFactory *core_window_factory;
+extern IActivationFactory *core_cursor_factory;
+extern IActivationFactory *pointer_visualization_factory;
+extern IActivationFactory *display_information_factory;
+extern IActivationFactory *mouse_device_factory;
+extern IActivationFactory *system_navigation_factory;
+HRESULT core_window_get_system_navigation( ISystemNavigationManager **out );
+HRESULT system_navigation_create( ISystemNavigationManager **out );
+BOOL system_navigation_back( ISystemNavigationManager *manager );
+HRESULT core_window_get_mouse_device( IMouseDevice **out );
+HRESULT mouse_device_create( HWND hwnd, IMouseDevice **out );
+void mouse_device_input( IMouseDevice *device, LPARAM lparam );
+HRESULT core_window_get_display_information( IDisplayInformation **out );
+HRESULT display_information_create( HWND hwnd, IDisplayInformation **out );
+void display_information_notify( IDisplayInformation *display, UINT message );
+HRESULT core_window_get_pointer_visualization( IPointerVisualizationSettings **out );
+HRESULT pointer_visualization_create( IPointerVisualizationSettings **out );
+HRESULT core_cursor_create( CoreCursorType type, UINT32 id, ICoreCursor **out );
+extern IActivationFactory *colors_factory;
 extern IActivationFactory *accessibilitysettings_factory;
 extern IActivationFactory *uisettings_factory;
 extern IActivationFactory *uiviewsettings_factory;
 extern IActivationFactory *inputpane_factory;
+extern IActivationFactory *keyboard_capabilities_factory;
+extern IActivationFactory *mouse_capabilities_factory;
+extern IActivationFactory *touch_capabilities_factory;
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

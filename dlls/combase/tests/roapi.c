@@ -639,6 +639,181 @@ static void test_RoGetErrorReportingFlags(void)
     ok(flags == RO_ERROR_REPORTING_USESETERRORINFO, "Got unexpected flag %#x.\n", flags);
 }
 
+static HRESULT (WINAPI *pRoGetApartmentIdentifier)(UINT64 *);
+static HRESULT (WINAPI *pRoRegisterForApartmentShutdown)(IApartmentShutdown *, UINT64 *,
+        APARTMENT_SHUTDOWN_REGISTRATION_COOKIE *);
+static HRESULT (WINAPI *pRoUnregisterForApartmentShutdown)(APARTMENT_SHUTDOWN_REGISTRATION_COOKIE);
+static UINT64 shutdown_identifier;
+static unsigned int shutdown_calls;
+static LONG shutdown_refs = 1;
+
+static HRESULT WINAPI shutdown_QueryInterface(IApartmentShutdown *iface, REFIID iid, void **out)
+{
+    if (IsEqualIID(iid, &IID_IUnknown) || IsEqualIID(iid, &IID_IApartmentShutdown))
+    {
+        *out = iface;
+        IApartmentShutdown_AddRef(iface);
+        return S_OK;
+    }
+    *out = NULL;
+    return E_NOINTERFACE;
+}
+
+static ULONG WINAPI shutdown_AddRef(IApartmentShutdown *iface) { return InterlockedIncrement(&shutdown_refs); }
+static ULONG WINAPI shutdown_Release(IApartmentShutdown *iface) { return InterlockedDecrement(&shutdown_refs); }
+static void WINAPI shutdown_OnUninitialize(IApartmentShutdown *iface, UINT64 identifier)
+{
+    shutdown_identifier = identifier;
+    shutdown_calls++;
+}
+
+static const IApartmentShutdownVtbl shutdown_vtbl =
+{
+    shutdown_QueryInterface, shutdown_AddRef, shutdown_Release, shutdown_OnUninitialize
+};
+static IApartmentShutdown shutdown_callback = { &shutdown_vtbl };
+
+static DWORD WINAPI test_apartment_shutdown_thread(void *arg)
+{
+    APARTMENT_SHUTDOWN_REGISTRATION_COOKIE cancelled, active;
+    UINT64 id, id2, registered_id;
+    HRESULT hr;
+
+    hr = RoInitialize(RO_INIT_SINGLETHREADED);
+    ok(hr == S_OK, "RoInitialize returned %#lx.\n", hr);
+    hr = RoInitialize(RO_INIT_SINGLETHREADED);
+    ok(hr == S_FALSE, "Second RoInitialize returned %#lx.\n", hr);
+    hr = pRoGetApartmentIdentifier(&id);
+    ok(hr == S_OK, "RoGetApartmentIdentifier returned %#lx.\n", hr);
+    hr = pRoRegisterForApartmentShutdown(&shutdown_callback, &registered_id, &cancelled);
+    ok(hr == S_OK, "Registration returned %#lx.\n", hr);
+    ok(id == registered_id, "Registration returned a different apartment id.\n");
+    hr = pRoRegisterForApartmentShutdown(&shutdown_callback, &id2, &active);
+    ok(hr == S_OK, "Second registration returned %#lx.\n", hr);
+    ok(id == id2, "Second registration returned a different apartment id.\n");
+    ok(cancelled != active, "Registrations have the same cookie.\n");
+    hr = pRoUnregisterForApartmentShutdown(cancelled);
+    ok(hr == S_OK, "Unregistration returned %#lx.\n", hr);
+    RoUninitialize();
+    ok(!shutdown_calls, "Callback fired before the last uninitialization.\n");
+    RoUninitialize();
+    ok(shutdown_calls == 1, "Got %u shutdown callbacks.\n", shutdown_calls);
+    ok(shutdown_identifier == id, "Callback returned a different apartment id.\n");
+    ok(shutdown_refs == 1, "Callback references not released, got %ld.\n", shutdown_refs);
+    *(UINT64 *)arg = id;
+    return 0;
+}
+
+struct mta_shutdown_data
+{
+    UINT64 identifier;
+    APARTMENT_SHUTDOWN_REGISTRATION_COOKIE cookie;
+};
+
+struct mta_stress_data
+{
+    HANDLE start;
+    UINT64 identifier;
+};
+
+static DWORD WINAPI test_mta_shutdown_stress(void *arg)
+{
+    struct mta_stress_data *data = arg;
+    APARTMENT_SHUTDOWN_REGISTRATION_COOKIE cookie;
+    UINT64 identifier;
+    unsigned int i;
+    HRESULT hr;
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "RoInitialize returned %#lx.\n", hr);
+    WaitForSingleObject(data->start, INFINITE);
+    for (i = 0; i < 20; ++i)
+    {
+        hr = pRoRegisterForApartmentShutdown(&shutdown_callback, &identifier, &cookie);
+        ok(hr == S_OK, "Registration returned %#lx.\n", hr);
+        ok(identifier == data->identifier, "MTA identifier differs between threads.\n");
+        hr = pRoUnregisterForApartmentShutdown(cookie);
+        ok(hr == S_OK, "Unregistration returned %#lx.\n", hr);
+    }
+    RoUninitialize();
+    return 0;
+}
+
+static DWORD WINAPI test_mta_shutdown_thread(void *arg)
+{
+    struct mta_shutdown_data *data = arg;
+    APARTMENT_SHUTDOWN_REGISTRATION_COOKIE active;
+    UINT64 identifier;
+    HRESULT hr;
+
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "RoInitialize returned %#lx.\n", hr);
+    hr = pRoRegisterForApartmentShutdown(&shutdown_callback, &identifier, &data->cookie);
+    ok(hr == S_OK, "Registration returned %#lx.\n", hr);
+    ok(identifier == data->identifier, "MTA identifier differs between threads.\n");
+    hr = pRoRegisterForApartmentShutdown(&shutdown_callback, &identifier, &active);
+    ok(hr == S_OK, "Second registration returned %#lx.\n", hr);
+    RoUninitialize();
+    return 0;
+}
+
+static void test_apartment_shutdown(void)
+{
+    HMODULE combase = GetModuleHandleA("combase.dll");
+    UINT64 first = 0, second = 0;
+    struct mta_shutdown_data data;
+    struct mta_stress_data stress;
+    HANDLE threads[4];
+    HANDLE thread;
+    HRESULT hr;
+    unsigned int i;
+
+    pRoGetApartmentIdentifier = (void *)GetProcAddress(combase, "RoGetApartmentIdentifier");
+    pRoRegisterForApartmentShutdown = (void *)GetProcAddress(combase, "RoRegisterForApartmentShutdown");
+    pRoUnregisterForApartmentShutdown = (void *)GetProcAddress(combase, "RoUnregisterForApartmentShutdown");
+    if (!pRoGetApartmentIdentifier || !pRoRegisterForApartmentShutdown || !pRoUnregisterForApartmentShutdown)
+    {
+        win_skip("Apartment shutdown APIs are not available.\n");
+        return;
+    }
+    thread = CreateThread(NULL, 0, test_apartment_shutdown_thread, &first, 0, NULL);
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+    shutdown_calls = 0;
+    shutdown_identifier = 0;
+    thread = CreateThread(NULL, 0, test_apartment_shutdown_thread, &second, 0, NULL);
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+    ok(first != second, "Apartment identifier was reused.\n");
+
+    shutdown_calls = 0;
+    shutdown_identifier = 0;
+    hr = RoInitialize(RO_INIT_MULTITHREADED);
+    ok(hr == S_OK, "RoInitialize returned %#lx.\n", hr);
+    hr = pRoGetApartmentIdentifier(&data.identifier);
+    ok(hr == S_OK, "RoGetApartmentIdentifier returned %#lx.\n", hr);
+    stress.identifier = data.identifier;
+    stress.start = CreateEventW(NULL, TRUE, FALSE, NULL);
+    for (i = 0; i < ARRAY_SIZE(threads); ++i)
+        threads[i] = CreateThread(NULL, 0, test_mta_shutdown_stress, &stress, 0, NULL);
+    SetEvent(stress.start);
+    WaitForMultipleObjects(ARRAY_SIZE(threads), threads, TRUE, INFINITE);
+    for (i = 0; i < ARRAY_SIZE(threads); ++i) CloseHandle(threads[i]);
+    CloseHandle(stress.start);
+    ok(!shutdown_calls, "Cancelled MTA registrations received callbacks.\n");
+    ok(shutdown_refs == 1, "Callback references not released, got %ld.\n", shutdown_refs);
+    thread = CreateThread(NULL, 0, test_mta_shutdown_thread, &data, 0, NULL);
+    WaitForSingleObject(thread, INFINITE);
+    CloseHandle(thread);
+    ok(!shutdown_calls, "MTA callback fired while another thread was still initialized.\n");
+    hr = pRoUnregisterForApartmentShutdown(data.cookie);
+    ok(hr == S_OK, "Cross-thread MTA unregistration returned %#lx.\n", hr);
+    RoUninitialize();
+    ok(shutdown_calls == 1, "Got %u MTA shutdown callbacks.\n", shutdown_calls);
+    ok(shutdown_identifier == data.identifier, "MTA callback returned a different apartment id.\n");
+    ok(shutdown_refs == 1, "Callback references not released, got %ld.\n", shutdown_refs);
+}
+
 START_TEST(roapi)
 {
     BOOL ret;
@@ -649,6 +824,7 @@ START_TEST(roapi)
     test_ActivationFactories();
     test_RoGetAgileReference();
     test_RoGetErrorReportingFlags();
+    test_apartment_shutdown();
 
     SetLastError(0xdeadbeef);
     ret = DeleteFileW(L"wine.combase.test.dll");

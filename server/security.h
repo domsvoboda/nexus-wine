@@ -50,7 +50,7 @@ extern       struct sid local_user_sid;
 extern const struct sid local_system_sid;
 extern const struct sid builtin_users_sid;
 extern const struct sid builtin_admins_sid;
-extern const struct sid domain_users_sid;
+extern struct sid domain_users_sid;
 
 struct ace
 {

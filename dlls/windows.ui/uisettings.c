@@ -163,8 +163,13 @@ static HRESULT WINAPI uisettings_get_MessageDuration( IUISettings *iface, UINT32
 
 static HRESULT WINAPI uisettings_get_AnimationsEnabled( IUISettings *iface, boolean *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    BOOL enabled;
+
+    if (!value) return E_POINTER;
+    if (!SystemParametersInfoW( SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0 ))
+        return HRESULT_FROM_WIN32( GetLastError() );
+    *value = !!enabled;
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_CaretBrowsingEnabled( IUISettings *iface, boolean *value )
@@ -187,8 +192,10 @@ static HRESULT WINAPI uisettings_get_CaretWidth( IUISettings *iface, UINT32 *val
 
 static HRESULT WINAPI uisettings_get_DoubleClickTime( IUISettings *iface, UINT32 *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    TRACE( "iface %p, value %p.\n", iface, value );
+    if (!value) return E_POINTER;
+    *value = GetDoubleClickTime();
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_MouseHoverTime( IUISettings *iface, UINT32 *value )

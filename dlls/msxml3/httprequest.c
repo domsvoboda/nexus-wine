@@ -2073,6 +2073,7 @@ struct xml_http_request_2
     IXMLHTTPRequest2Callback *callback;
     IXMLHTTPRequest3Callback *callback3;
     ISequentialStream *response_body;
+    ISequentialStream *custom_response;
     ISequentialStream *request_body;
     ULONGLONG request_body_size;
 };
@@ -2131,6 +2132,7 @@ static ULONG WINAPI xml_http_request_2_Release(IXMLHTTPRequest3 *iface)
         /* do not call httprequest_put_onreadystatechange to avoid ref cycle */
         This->req.sink = NULL;
         if (This->response_body) ISequentialStream_Release(This->response_body);
+        if (This->custom_response) ISequentialStream_Release(This->custom_response);
         if (This->request_body) ISequentialStream_Release(This->request_body);
         if (This->callback3) IXMLHTTPRequest3Callback_Release(This->callback3);
         if (This->callback) IXMLHTTPRequest2Callback_Release(This->callback);
@@ -2224,8 +2226,14 @@ static HRESULT WINAPI xml_http_request_2_SetCookie(IXMLHTTPRequest3 *iface, cons
 static HRESULT WINAPI xml_http_request_2_SetCustomResponseStream(IXMLHTTPRequest3 *iface, ISequentialStream *stream)
 {
     struct xml_http_request_2 *This = impl_from_IXMLHTTPRequest3(iface);
-    FIXME("(%p)->(%p) stub!\n", This, stream);
-    return E_NOTIMPL;
+    ISequentialStream *previous = This->custom_response;
+
+    TRACE("(%p)->(%p)\n", This, stream);
+    if (!stream) return E_INVALIDARG;
+    ISequentialStream_AddRef(stream);
+    This->custom_response = stream;
+    if (previous) ISequentialStream_Release(previous);
+    return S_OK;
 }
 
 static HRESULT WINAPI xml_http_request_2_SetProperty(IXMLHTTPRequest3 *iface, XHR_PROPERTY property, ULONGLONG value)
@@ -2290,8 +2298,15 @@ static HRESULT WINAPI xml_http_request_2_SetRequestHeader(IXMLHTTPRequest3 *ifac
 static HRESULT WINAPI xml_http_request_2_GetAllResponseHeaders(IXMLHTTPRequest3 *iface, WCHAR **headers)
 {
     struct xml_http_request_2 *This = impl_from_IXMLHTTPRequest3(iface);
-    FIXME("(%p)->(%p) stub!\n", This, headers);
-    return E_NOTIMPL;
+    const WCHAR *source = This->req.raw_respheaders;
+    SIZE_T size = (source ? wcslen(source) + 1 : 1) * sizeof(WCHAR);
+
+    TRACE("(%p)->(%p)\n", This, headers);
+    if (!headers) return E_POINTER;
+    if (!(*headers = CoTaskMemAlloc(size))) return E_OUTOFMEMORY;
+    if (source) memcpy(*headers, source, size);
+    else **headers = 0;
+    return S_OK;
 }
 
 static HRESULT WINAPI xml_http_request_2_GetCookie(IXMLHTTPRequest3 *iface, const WCHAR *url,
@@ -2307,11 +2322,14 @@ static HRESULT WINAPI xml_http_request_2_GetResponseHeader(IXMLHTTPRequest3 *ifa
                                                            const WCHAR *header, WCHAR **value)
 {
     struct xml_http_request_2 *This = impl_from_IXMLHTTPRequest3(iface);
+    BSTR text = NULL;
     HRESULT hr;
 
     TRACE("(%p)->(%s %p)\n", This, debugstr_w(header), value);
 
-    hr = httprequest_getResponseHeader(&This->req, (BSTR)header, value);
+    if (!value) return E_POINTER;
+    *value = NULL;
+    hr = httprequest_getResponseHeader(&This->req, (BSTR)header, &text);
 
 #define E_FILE_NOT_FOUND                                   _HRESULT_TYPEDEF_(0x80070002)
 
@@ -2320,6 +2338,14 @@ static HRESULT WINAPI xml_http_request_2_GetResponseHeader(IXMLHTTPRequest3 *ifa
         *value = NULL;
         return E_FILE_NOT_FOUND;
     }
+    if (SUCCEEDED(hr))
+    {
+        SIZE_T size = (SysStringLen(text) + 1) * sizeof(WCHAR);
+        if (!text) return E_OUTOFMEMORY;
+        if (!(*value = CoTaskMemAlloc(size))) hr = E_OUTOFMEMORY;
+        else memcpy(*value, text, size);
+    }
+    SysFreeString(text);
 
     return hr;
 }
@@ -2468,6 +2494,8 @@ done:
         SafeArrayDestroy(sa);
     if (stream)
         IStream_Release(stream);
+    if (FAILED(hr)) IXMLHTTPRequest2Callback_OnError(This->callback,
+            (IXMLHTTPRequest2 *)&This->IXMLHTTPRequest3_iface, hr);
     return IRtwqAsyncResult_SetStatus(result, hr);
 }
 
@@ -2538,6 +2566,29 @@ static HRESULT WINAPI xml_http_request_2_IDispatch_GetIDsOfNames(IDispatch *ifac
     return S_OK;
 }
 
+/* Custom streams can be write-only. Deliver every byte, including successful
+ * short writes, and the documented zero-byte write before completion. */
+static HRESULT xhr2_write_response(ISequentialStream *source, ISequentialStream *destination)
+{
+    BYTE buffer[4096];
+    ULONG read, written, offset;
+    HRESULT hr;
+
+    for (;;)
+    {
+        read = 0;
+        if (FAILED(hr = ISequentialStream_Read(source, buffer, sizeof(buffer), &read))) return hr;
+        if (!read) break;
+        for (offset = 0; offset < read; offset += written)
+        {
+            written = 0;
+            if (FAILED(hr = ISequentialStream_Write(destination, buffer + offset, read - offset, &written))) return hr;
+            if (!written || written > read - offset) return STG_E_WRITEFAULT;
+        }
+    }
+    return ISequentialStream_Write(destination, buffer, 0, &written);
+}
+
 static HRESULT WINAPI xml_http_request_2_IDispatch_Invoke(IDispatch *iface, DISPID id, REFIID riid,
                                                           LCID lcid, WORD flags, DISPPARAMS *params,
                                                           VARIANT *result, EXCEPINFO *exception, UINT *arg_err)
@@ -2582,14 +2633,29 @@ static HRESULT WINAPI xml_http_request_2_IDispatch_Invoke(IDispatch *iface, DISP
         if (FAILED(hr = httprequest_get_responseStream(&This->req, &body_v)) ||
             FAILED(hr = IUnknown_QueryInterface(V_UNKNOWN(&body_v), &IID_ISequentialStream, (void **)&This->response_body)))
         {
+            VariantClear(&body_v);
             WARN("failed to get response stream, error %#lx\n", hr);
             IXMLHTTPRequest2Callback_OnError(This->callback, xhr2_iface, hr);
             IXMLHTTPRequest2Callback_Release(This->callback);
             return S_OK;
         }
+        VariantClear(&body_v);
 
-        IXMLHTTPRequest2Callback_OnDataAvailable(This->callback, xhr2_iface, This->response_body);
-        IXMLHTTPRequest2Callback_OnResponseReceived(This->callback, xhr2_iface, This->response_body);
+        if (This->custom_response)
+        {
+            hr = xhr2_write_response(This->response_body, This->custom_response);
+            if (FAILED(hr))
+            {
+                IXMLHTTPRequest2Callback_OnError(This->callback, xhr2_iface, hr);
+                IXMLHTTPRequest2Callback_Release(This->callback);
+                return S_OK;
+            }
+        }
+
+        IXMLHTTPRequest2Callback_OnDataAvailable(This->callback, xhr2_iface,
+                This->custom_response ? This->custom_response : This->response_body);
+        IXMLHTTPRequest2Callback_OnResponseReceived(This->callback, xhr2_iface,
+                This->custom_response ? This->custom_response : This->response_body);
         IXMLHTTPRequest2Callback_Release(This->callback);
     }
 

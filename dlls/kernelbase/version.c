@@ -1579,6 +1579,7 @@ BOOL WINAPI GetVersionExW( OSVERSIONINFOW *info )
 static UINT32 processor_arch_from_string(const WCHAR *, unsigned int);
 const WCHAR *string_from_processor_arch(UINT32);
 #include "appmodel-identity.h"
+#include "appmodel-loader.h"
 
 /***********************************************************************
  *         GetCurrentApplicationUserModelId   (kernelbase.@)

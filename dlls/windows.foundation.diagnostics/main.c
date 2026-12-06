@@ -16,6 +16,7 @@
 
 extern HRESULT event_options_factory(HSTRING name, IActivationFactory **out);
 extern HRESULT channel_factory(HSTRING name, IActivationFactory **out);
+extern HRESULT logging_fields_factory(HSTRING name, IActivationFactory **out);
 
 static const WCHAR class_name[] = L"Windows.Foundation.Diagnostics.LoggingChannelOptions";
 static LONG objects;
@@ -192,7 +193,8 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING name, IActivationFactory **out)
     if (length != ARRAY_SIZE(class_name) - 1 || wmemcmp(raw, class_name, length))
     {
         hr = channel_factory(name, out);
-        return hr == CLASS_E_CLASSNOTAVAILABLE ? event_options_factory(name, out) : hr;
+        if (hr == CLASS_E_CLASSNOTAVAILABLE) hr = event_options_factory(name, out);
+        return hr == CLASS_E_CLASSNOTAVAILABLE ? logging_fields_factory(name, out) : hr;
     }
     return factory_QueryInterface(&factory.IActivationFactory_iface, &IID_IActivationFactory, (void **)out);
 }

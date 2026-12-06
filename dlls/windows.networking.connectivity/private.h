@@ -40,6 +40,7 @@
 #include "windows.networking.h"
 
 extern IActivationFactory *network_information_factory;
+HRESULT local_host_names_create(IVectorView_HostName **out);
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \

@@ -29,6 +29,8 @@ struct apartment
     BOOL multi_threaded;     /* multi-threaded or single-threaded apartment? (RO) */
     DWORD tid;               /* thread id (RO) */
     OXID oxid;               /* object exporter ID (RO) */
+    UINT64 shutdown_id;      /* process-unique apartment identifier (RO) */
+    struct list shutdown_callbacks; /* apartment shutdown registrations (CS cs) */
     LONG ipidc;              /* interface pointer ID counter, starts at 1 (LOCK) */
     CRITICAL_SECTION cs;     /* thread safety */
     struct list proxies;     /* imported objects (CS cs) */
@@ -58,6 +60,7 @@ HRESULT open_appidkey_from_clsid(REFCLSID clsid, REGSAM access, HKEY *subkey);
 
 /* DCOM messages used by the apartment window (not compatible with native) */
 #define DM_EXECUTERPC   (WM_USER + 0) /* WPARAM = 0, LPARAM = (struct dispatch_params *) */
+#define DM_CONTEXTCALLBACK (WM_USER + 2)
 #define DM_HOSTOBJECT   (WM_USER + 1) /* WPARAM = 0, LPARAM = (struct host_object_params *) */
 
 #define CHARS_IN_GUID 39
@@ -111,6 +114,9 @@ static inline struct apartment* com_get_current_apt(void)
     return tlsdata->apt;
 }
 
+struct tagComCallData;
+HRESULT apartment_context_callback(struct apartment *apt, HRESULT (WINAPI *callback)(struct tagComCallData *),
+                                   struct tagComCallData *data);
 HWND apartment_getwindow(const struct apartment *apt);
 HRESULT apartment_createwindowifneeded(struct apartment *apt);
 void apartment_freeunusedlibraries(struct apartment *apt, DWORD unload_delay);

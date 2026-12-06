@@ -18,6 +18,7 @@
 
 #include "initguid.h"
 #include "private.h"
+#include "roapi.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(wintypes);
 
@@ -145,12 +146,30 @@ DEFINE_IINSPECTABLE(api_information_statics, IApiInformationStatics, struct api_
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsTypePresent(
         IApiInformationStatics *iface, HSTRING type_name, BOOLEAN *value)
 {
-    FIXME("iface %p, type_name %s, value %p stub!\n", iface, debugstr_hstring(type_name), value);
+    IActivationFactory *factory;
+    const WCHAR *name;
+    HRESULT hr;
 
-    if (!type_name)
-        return E_INVALIDARG;
+    if (!type_name) return E_INVALIDARG;
+    if (!value) return E_POINTER;
+    *value = FALSE;
+    name = WindowsGetStringRawBuffer(type_name, NULL);
+    /* Wine targets the desktop device family. */
+    if (!wcsncmp(name, L"Windows.Phone.", ARRAY_SIZE(L"Windows.Phone.") - 1) ||
+        !wcscmp(name, L"Windows.UI.ViewManagement.StatusBar")) return S_OK;
 
-    return E_NOTIMPL;
+    /* An implemented runtime class is positive evidence of type presence.
+     * A failed activation does not resolve metadata for interfaces or enums. */
+    hr = RoGetActivationFactory(type_name, &IID_IActivationFactory, (void **)&factory);
+    if (SUCCEEDED(hr))
+    {
+        IActivationFactory_Release(factory);
+        *value = TRUE;
+        return S_OK;
+    }
+    /* Let callers fall back when this runtime does not register the class. */
+    if (hr == REGDB_E_CLASSNOTREG || hr == CLASS_E_CLASSNOTAVAILABLE) return S_OK;
+    return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsMethodPresent(
@@ -161,6 +180,15 @@ static HRESULT STDMETHODCALLTYPE api_information_statics_IsMethodPresent(
 
     if (!type_name)
         return E_INVALIDARG;
+
+    /* The WinRT rich-edit math API is not implemented by this runtime. */
+    if (value && method_name &&
+        !wcscmp( WindowsGetStringRawBuffer(type_name, NULL), L"Windows.UI.Text.RichEditTextDocument" ) &&
+        !wcscmp( WindowsGetStringRawBuffer(method_name, NULL), L"GetMath" ))
+    {
+        *value = FALSE;
+        return S_OK;
+    }
 
     // Minecraft 26.12 crashs if returning an error
     return S_OK;
@@ -189,18 +217,54 @@ static HRESULT STDMETHODCALLTYPE api_information_statics_IsEventPresent(
     if (!type_name)
         return E_INVALIDARG;
 
+    /* Flyout show/hide and its Closing notification are not yet supported. */
+    if (value && event_name &&
+        !wcscmp(WindowsGetStringRawBuffer(type_name, NULL), L"Windows.UI.Xaml.Controls.Primitives.FlyoutBase") &&
+        !wcscmp(WindowsGetStringRawBuffer(event_name, NULL), L"Closing"))
+    {
+        *value = FALSE;
+        return S_OK;
+    }
+
     return E_NOTIMPL;
 }
 
 static HRESULT STDMETHODCALLTYPE api_information_statics_IsPropertyPresent(
         IApiInformationStatics *iface, HSTRING type_name, HSTRING property_name, BOOLEAN *value)
 {
+    static const WCHAR *const display_properties[] =
+    {
+        L"AutoRotationPreferences",
+        L"CurrentOrientation",
+        L"LogicalDpi",
+        L"NativeOrientation",
+        L"RawDpiX",
+        L"RawDpiY",
+        L"RawPixelsPerViewPixel",
+        L"ResolutionScale",
+        L"ScreenHeightInRawPixels",
+        L"ScreenWidthInRawPixels",
+        L"StereoEnabled",
+    };
+    const WCHAR *name;
+    unsigned int i;
+
+    if (type_name && !wcscmp( WindowsGetStringRawBuffer( type_name, NULL ),
+                             L"Windows.Graphics.Display.DisplayInformation" ))
+    {
+        if (!property_name) return E_INVALIDARG;
+        if (!value) return E_POINTER;
+        name = WindowsGetStringRawBuffer( property_name, NULL );
+        for (i = 0; i < ARRAY_SIZE(display_properties); ++i)
+            if (!wcscmp( name, display_properties[i] )) break;
+        *value = i < ARRAY_SIZE(display_properties);
+        return S_OK;
+    }
+
     FIXME("iface %p, type_name %s, property_name %s, value %p stub!\n", iface,
             debugstr_hstring(type_name), debugstr_hstring(property_name), value);
 
-    if (!type_name)
-        return E_INVALIDARG;
-
+    if (!type_name) return E_INVALIDARG;
     return E_NOTIMPL;
 }
 
@@ -415,6 +479,7 @@ struct property_value
         IReference_Size size_iface;
         IReference_Rect rect_iface;
         IReference_HSTRING hstring_iface;
+        IInspectable char16_iface;
     } irefs;
     PropertyType type;
     unsigned int value_size;
@@ -463,6 +528,8 @@ static HRESULT _property_value_get_primitive_array(IPropertyValue *iface, Proper
     return S_OK;
 }
 
+static const GUID iid_ireference_char16 = {0xfb393ef3,0xbbac,0x5bd5,{0x91,0x44,0x84,0xf2,0x35,0x76,0xf4,0x15}};
+
 static HRESULT STDMETHODCALLTYPE property_value_QueryInterface(IPropertyValue *iface, REFIID riid, void **out)
 {
     struct property_value *impl = impl_from_IPropertyValue(iface);
@@ -475,6 +542,12 @@ static HRESULT STDMETHODCALLTYPE property_value_QueryInterface(IPropertyValue *i
     {
         IPropertyValue_AddRef(iface);
         *out = &impl->IPropertyValue_iface;
+        return S_OK;
+    }
+    else if (IsEqualIID(riid, &iid_ireference_char16) && impl->type == PropertyType_Char16)
+    {
+        IInspectable_AddRef(&impl->irefs.char16_iface);
+        *out = &impl->irefs.char16_iface;
         return S_OK;
     }
     else if (IsEqualIID(riid, &IID_IReference_BYTE) && impl->type == PropertyType_UInt8)
@@ -628,8 +701,34 @@ static HRESULT STDMETHODCALLTYPE property_value_GetIids(IPropertyValue *iface, U
 
 static HRESULT STDMETHODCALLTYPE property_value_GetRuntimeClassName(IPropertyValue *iface, HSTRING *class_name)
 {
-    FIXME("iface %p, class_name %p stub!\n", iface, class_name);
-    return E_NOTIMPL;
+    struct property_value *impl = impl_from_IPropertyValue(iface);
+    const WCHAR *name;
+
+    if (!class_name) return E_POINTER;
+    *class_name = NULL;
+    switch (impl->type)
+    {
+    case PropertyType_UInt8:  name = L"Windows.Foundation.IReference`1<UInt8>"; break;
+    case PropertyType_Int16:  name = L"Windows.Foundation.IReference`1<Int16>"; break;
+    case PropertyType_UInt16: name = L"Windows.Foundation.IReference`1<UInt16>"; break;
+    case PropertyType_Int32:  name = L"Windows.Foundation.IReference`1<Int32>"; break;
+    case PropertyType_UInt32: name = L"Windows.Foundation.IReference`1<UInt32>"; break;
+    case PropertyType_Int64:  name = L"Windows.Foundation.IReference`1<Int64>"; break;
+    case PropertyType_UInt64: name = L"Windows.Foundation.IReference`1<UInt64>"; break;
+    case PropertyType_Single: name = L"Windows.Foundation.IReference`1<Single>"; break;
+    case PropertyType_Double: name = L"Windows.Foundation.IReference`1<Double>"; break;
+    case PropertyType_Char16: name = L"Windows.Foundation.IReference`1<Char16>"; break;
+    case PropertyType_Boolean: name = L"Windows.Foundation.IReference`1<Boolean>"; break;
+    case PropertyType_String: name = L"Windows.Foundation.IReference`1<String>"; break;
+    case PropertyType_Guid: name = L"Windows.Foundation.IReference`1<Guid>"; break;
+    case PropertyType_DateTime: name = L"Windows.Foundation.IReference`1<Windows.Foundation.DateTime>"; break;
+    case PropertyType_TimeSpan: name = L"Windows.Foundation.IReference`1<Windows.Foundation.TimeSpan>"; break;
+    case PropertyType_Point: name = L"Windows.Foundation.IReference`1<Windows.Foundation.Point>"; break;
+    case PropertyType_Size: name = L"Windows.Foundation.IReference`1<Windows.Foundation.Size>"; break;
+    case PropertyType_Rect: name = L"Windows.Foundation.IReference`1<Windows.Foundation.Rect>"; break;
+    default: return E_NOTIMPL;
+    }
+    return WindowsCreateString(name, wcslen(name), class_name);
 }
 
 static HRESULT STDMETHODCALLTYPE property_value_GetTrustLevel(IPropertyValue *iface, TrustLevel *trust_level)
@@ -691,13 +790,31 @@ static HRESULT STDMETHODCALLTYPE property_value_GetUInt32(IPropertyValue *iface,
 
 static HRESULT STDMETHODCALLTYPE property_value_GetInt64(IPropertyValue *iface, INT64 *value)
 {
+    struct property_value *impl = impl_from_IPropertyValue(iface);
+
     TRACE("iface %p, value %p.\n", iface, value);
+
+    if (!value) return E_POINTER;
+    if (impl->type == PropertyType_Int32)
+    {
+        *value = *(const INT32 *)impl->value;
+        return S_OK;
+    }
     return property_value_get_primitive(PropertyType_Int64);
 }
 
 static HRESULT STDMETHODCALLTYPE property_value_GetUInt64(IPropertyValue *iface, UINT64 *value)
 {
+    struct property_value *impl = impl_from_IPropertyValue(iface);
+
     TRACE("iface %p, value %p.\n", iface, value);
+
+    if (!value) return E_POINTER;
+    if (impl->type == PropertyType_UInt32)
+    {
+        *value = *(const UINT32 *)impl->value;
+        return S_OK;
+    }
     return property_value_get_primitive(PropertyType_UInt64);
 }
 
@@ -709,7 +826,16 @@ static HRESULT STDMETHODCALLTYPE property_value_GetSingle(IPropertyValue *iface,
 
 static HRESULT STDMETHODCALLTYPE property_value_GetDouble(IPropertyValue *iface, DOUBLE *value)
 {
+    struct property_value *impl = impl_from_IPropertyValue(iface);
+
     TRACE("iface %p, value %p.\n", iface, value);
+
+    if (!value) return E_POINTER;
+    if (impl->type == PropertyType_Single)
+    {
+        *value = *(const FLOAT *)impl->value;
+        return S_OK;
+    }
     return property_value_get_primitive(PropertyType_Double);
 }
 
@@ -993,6 +1119,19 @@ static HRESULT _create_primitive_property_value(PropertyType type, void *value,
         }                                                                                \
         return hr;                                                                       \
     } while (0)
+
+DEFINE_IINSPECTABLE_(iref_char16, IInspectable, struct property_value,
+                     impl_from_IReference_char16, irefs.char16_iface, &impl->IPropertyValue_iface);
+static HRESULT STDMETHODCALLTYPE iref_char16_get_Value(IInspectable *iface, WCHAR *value)
+{
+    return property_value_GetChar16(&impl_from_IReference_char16(iface)->IPropertyValue_iface, value);
+}
+static const struct
+{
+    IInspectableVtbl base;
+    HRESULT (STDMETHODCALLTYPE *get_Value)(IInspectable *, WCHAR *);
+} iref_char16_vtbl = {{iref_char16_QueryInterface, iref_char16_AddRef, iref_char16_Release,
+    iref_char16_GetIids, iref_char16_GetRuntimeClassName, iref_char16_GetTrustLevel}, iref_char16_get_Value};
 
 DEFINE_IINSPECTABLE_(iref_byte, IReference_BYTE, struct property_value,
                      impl_from_IReference_BYTE, irefs.byte_iface, &impl->IPropertyValue_iface);
@@ -1475,7 +1614,7 @@ static HRESULT STDMETHODCALLTYPE property_value_statics_CreateChar16(IPropertyVa
         WCHAR value, IInspectable **property_value)
 {
     TRACE("iface %p, value %s, property_value %p.\n", iface, wine_dbgstr_wn(&value, 1), property_value);
-    return create_primitive_property_value(PropertyType_Char16);
+    create_primitive_property_value_iref(PropertyType_Char16, irefs.char16_iface.lpVtbl, iref_char16_vtbl.base);
 }
 
 static HRESULT STDMETHODCALLTYPE property_value_statics_CreateBoolean(IPropertyValueStatics *iface,
@@ -1798,6 +1937,8 @@ HRESULT WINAPI DllGetActivationFactory(HSTRING classid, IActivationFactory **fac
         IActivationFactory_AddRef((*factory = property_set_factory));
     if (!wcscmp(buffer, L"Windows.Storage.Streams.Buffer"))
         IActivationFactory_AddRef((*factory = buffer_activation_factory));
+    if (!wcscmp(buffer, L"Windows.Storage.Streams.DataReader"))
+        IActivationFactory_AddRef((*factory = data_reader_activation_factory));
     if (!wcscmp(buffer, L"Windows.Storage.Streams.DataWriter"))
         IActivationFactory_AddRef((*factory = data_writer_activation_factory));
 

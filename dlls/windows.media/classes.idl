@@ -21,9 +21,14 @@
 #pragma makedep register
 #pragma winrt ns_prefix
 
+import "spatial_audio.idl";
 import "windows.media.closedcaptioning.idl";
 import "windows.media.transcoding.idl";
 
+namespace Windows.Media.Audio {
+    runtimeclass SpatialAudioDeviceConfiguration;
+    runtimeclass SpatialAudioFormatSubtype;
+}
 namespace Windows.Media.ClosedCaptioning {
     runtimeclass ClosedCaptionProperties;
 }

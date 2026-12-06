@@ -29,4 +29,5 @@ import "windows.gaming.ui.idl";
 
 namespace Windows.Gaming.UI {
     runtimeclass GameBar;
+    runtimeclass GameChatOverlay;
 }

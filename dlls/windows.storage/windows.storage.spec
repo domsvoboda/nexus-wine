@@ -1,4 +1,7 @@
 2 stdcall SHChangeNotifyRegister(long long long long long ptr)
+@ stdcall -private __wine_storage_file_from_path_async(ptr ptr)
+@ stdcall -private __wine_storage_folder_from_path(ptr ptr)
+@ stdcall -private __wine_storage_package_folder_from_path(ptr ptr)
 4 stdcall SHChangeNotifyDeregister(long)
 5 stub CreateStorageItemFromPath_FullTrustCaller
 6 stub CreateStorageItemFromPath_FullTrustCaller_ForPackage
@@ -322,3 +325,5 @@
 @ stub Storage_Internal_GetAccessListForPackage
 @ stub _CleanRecentDocs
 @ stub _PredictReasonableImpact
+
+@ stdcall -private __wine_storage_item_from_path_async(ptr ptr)

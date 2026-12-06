@@ -21,6 +21,7 @@
 
 #include "windef.h"
 #include "winbase.h"
+#include "appmodel.h"
 
 #define COBJMACROS
 #include "initguid.h"
@@ -260,8 +261,141 @@ static void test_ApplicationView(void)
     check_interface( factory, &IID_IApplicationViewStatics, TRUE );
     check_interface( factory, &IID_IApplicationViewStatics2, TRUE );
 
+    {
+        IApplicationViewStatics3 *statics3 = NULL;
+        WCHAR aumid[512];
+        UINT32 length = ARRAY_SIZE(aumid);
+        Size original, requested = {321, 543}, got;
+        ApplicationViewWindowingMode mode;
+
+        hr = IActivationFactory_QueryInterface( factory, &IID_IApplicationViewStatics3, (void **)&statics3 );
+        ok( hr == S_OK, "statics3 query returned %#lx.\n", hr );
+        if (SUCCEEDED(hr) && !GetCurrentApplicationUserModelId( &length, aumid ))
+        {
+            hr = IApplicationViewStatics3_get_PreferredLaunchWindowingMode( statics3, &mode );
+            ok( hr == S_OK, "get mode returned %#lx.\n", hr );
+            hr = IApplicationViewStatics3_get_PreferredLaunchViewSize( statics3, &original );
+            ok( hr == S_OK, "get size returned %#lx.\n", hr );
+            hr = IApplicationViewStatics3_put_PreferredLaunchViewSize( statics3, requested );
+            ok( hr == S_OK, "set size returned %#lx.\n", hr );
+            hr = IApplicationViewStatics3_get_PreferredLaunchViewSize( statics3, &got );
+            ok( hr == S_OK && got.Width == requested.Width && got.Height == requested.Height,
+                "get size returned %#lx, %f x %f.\n", hr, got.Width, got.Height );
+            hr = IApplicationViewStatics3_put_PreferredLaunchWindowingMode( statics3, ApplicationViewWindowingMode_PreferredLaunchViewSize );
+            ok( hr == S_OK, "set mode returned %#lx.\n", hr );
+            {
+                ApplicationViewWindowingMode got_mode;
+                hr = IApplicationViewStatics3_get_PreferredLaunchWindowingMode( statics3, &got_mode );
+                ok( hr == S_OK && got_mode == ApplicationViewWindowingMode_PreferredLaunchViewSize,
+                    "get mode returned %#lx, %u.\n", hr, got_mode );
+            }
+            hr = IApplicationViewStatics3_put_PreferredLaunchViewSize( statics3, original );
+            ok( hr == S_OK, "restore size returned %#lx.\n", hr );
+            hr = IApplicationViewStatics3_put_PreferredLaunchWindowingMode( statics3, ApplicationViewWindowingMode_FullScreen );
+            ok( hr == S_OK, "set fullscreen launch mode returned %#lx.\n", hr );
+            {
+                ApplicationViewWindowingMode got_mode;
+                hr = IApplicationViewStatics3_get_PreferredLaunchWindowingMode( statics3, &got_mode );
+                ok( hr == S_OK && got_mode == ApplicationViewWindowingMode_FullScreen,
+                    "get fullscreen launch mode returned %#lx, %u.\n", hr, got_mode );
+            }
+            hr = IApplicationViewStatics3_put_PreferredLaunchWindowingMode( statics3, mode );
+            ok( hr == S_OK, "restore mode returned %#lx.\n", hr );
+        }
+        /* Desktop test processes can lack package identity on Wine as well as Windows. */
+        else if (SUCCEEDED(hr)) skip( "Launch preferences require package identity.\n" );
+        if (statics3) IApplicationViewStatics3_Release( statics3 );
+    }
+
     ref = IActivationFactory_Release( factory );
     ok( ref == 1, "got ref %ld.\n", ref );
+}
+
+static void test_ApplicationViewScaling(void)
+{
+    const WCHAR *name = RuntimeClass_Windows_UI_ViewManagement_ApplicationViewScaling;
+    IApplicationViewScalingStatics *statics = NULL;
+    IActivationFactory *factory = NULL;
+    boolean disabled = TRUE, success = FALSE;
+    HSTRING str;
+    HRESULT hr;
+
+    WindowsCreateString( name, wcslen(name), &str );
+    hr = RoGetActivationFactory( str, &IID_IActivationFactory, (void **)&factory );
+    WindowsDeleteString( str );
+    ok( hr == S_OK, "ApplicationViewScaling activation failed: %#lx.\n", hr );
+    if (FAILED(hr)) return;
+    hr = IActivationFactory_QueryInterface( factory, &IID_IApplicationViewScalingStatics, (void **)&statics );
+    ok( hr == S_OK, "Scaling statics unavailable: %#lx.\n", hr );
+    if (SUCCEEDED(hr))
+    {
+        hr = IApplicationViewScalingStatics_get_DisableLayoutScaling( statics, &disabled );
+        ok( hr == S_OK && !disabled, "Unexpected initial scaling state: %#lx, %u.\n", hr, disabled );
+        hr = IApplicationViewScalingStatics_TrySetDisableLayoutScaling( statics, TRUE, &success );
+        ok( hr == S_OK && success, "Disabling scaling failed: %#lx, %u.\n", hr, success );
+        hr = IApplicationViewScalingStatics_get_DisableLayoutScaling( statics, &disabled );
+        ok( hr == S_OK && disabled, "Scaling state not retained: %#lx, %u.\n", hr, disabled );
+        hr = IApplicationViewScalingStatics_TrySetDisableLayoutScaling( statics, FALSE, &success );
+        ok( hr == S_OK && success, "Restoring scaling failed: %#lx, %u.\n", hr, success );
+        hr = IApplicationViewScalingStatics_get_DisableLayoutScaling( statics, NULL );
+        ok( hr == E_POINTER, "NULL getter output: %#lx.\n", hr );
+        hr = IApplicationViewScalingStatics_TrySetDisableLayoutScaling( statics, TRUE, NULL );
+        ok( hr == E_POINTER, "NULL setter output: %#lx.\n", hr );
+        IApplicationViewScalingStatics_Release( statics );
+    }
+    IActivationFactory_Release( factory );
+}
+
+static void test_ApplicationViewFullScreen(void)
+{
+    HRESULT (WINAPI *create_window)(IInspectable **);
+    void (WINAPI *detach_window)(IInspectable *);
+    IApplicationViewStatics2 *statics;
+    IApplicationView *view;
+    IApplicationView3 *view3;
+    IInspectable *window;
+    HMODULE module;
+    HSTRING name;
+    boolean legacy, modern;
+    HRESULT hr;
+
+    module = LoadLibraryW( L"windows.ui.dll" );
+    create_window = (void *)GetProcAddress(module, "__wine_create_core_window");
+    detach_window = (void *)GetProcAddress(module, "__wine_detach_core_window");
+    if (!create_window || !detach_window) { win_skip("Wine CoreWindow test helpers unavailable.\n"); FreeLibrary(module); return; }
+    hr = create_window(&window);
+    ok(hr == S_OK, "Create CoreWindow: %#lx.\n", hr);
+    if (FAILED(hr)) { FreeLibrary(module); return; }
+    WindowsCreateString(RuntimeClass_Windows_UI_ViewManagement_ApplicationView,
+        wcslen(RuntimeClass_Windows_UI_ViewManagement_ApplicationView), &name);
+    hr = RoGetActivationFactory(name, &IID_IApplicationViewStatics2, (void **)&statics);
+    WindowsDeleteString(name);
+    ok(hr == S_OK, "ApplicationView statics: %#lx.\n", hr);
+    if (SUCCEEDED(hr))
+    {
+        hr = IApplicationViewStatics2_GetForCurrentView(statics, &view);
+        ok(hr == S_OK, "Current ApplicationView: %#lx.\n", hr);
+        if (SUCCEEDED(hr))
+        {
+            hr = IApplicationView_get_IsFullScreen(view, &legacy);
+            ok(hr == S_OK, "Legacy fullscreen query: %#lx.\n", hr);
+            hr = IApplicationView_QueryInterface(view, &IID_IApplicationView3, (void **)&view3);
+            ok(hr == S_OK, "Modern ApplicationView: %#lx.\n", hr);
+            if (SUCCEEDED(hr))
+            {
+                hr = IApplicationView3_get_IsFullScreenMode(view3, &modern);
+                ok(hr == S_OK && legacy == modern, "Fullscreen queries differ: %#lx, %u/%u.\n", hr, legacy, modern);
+                IApplicationView3_Release(view3);
+            }
+            hr = IApplicationView_get_IsFullScreen(view, NULL);
+            ok(hr == E_POINTER, "NULL fullscreen output: %#lx.\n", hr);
+            IApplicationView_Release(view);
+        }
+        IApplicationViewStatics2_Release(statics);
+    }
+    detach_window(window);
+    IInspectable_Release(window);
+    FreeLibrary(module);
 }
 
 START_TEST(twinapi)
@@ -275,6 +409,8 @@ START_TEST(twinapi)
     test_AnalyticsVersionInfo();
     test_AdvertisingManager();
     test_ApplicationView();
+    test_ApplicationViewScaling();
+    test_ApplicationViewFullScreen();
 
     RoUninitialize();
 }

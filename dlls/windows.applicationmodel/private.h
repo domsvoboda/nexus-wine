@@ -33,11 +33,30 @@
 #define WIDL_using_Windows_Foundation_Collections
 #include "windows.foundation.h"
 #define WIDL_using_Windows_ApplicationModel
+#define WIDL_using_Windows_ApplicationModel_Activation
+#define WIDL_using_Windows_ApplicationModel_Core
+#define WIDL_using_Windows_UI_Core
 #define WIDL_using_Windows_Storage
 #include "windows.applicationmodel.h"
 
+#include "windows.applicationmodel.core.h"
+#define WIDL_using_Windows_ApplicationModel_DataTransfer
+#include "windows.applicationmodel.datatransfer.h"
+
+extern IActivationFactory *core_application_factory;
 extern IActivationFactory *package_factory;
 extern IActivationFactory *design_mode_factory;
+extern IActivationFactory *standard_formats_factory;
+extern IActivationFactory *clipboard_factory;
+extern IActivationFactory *user_factory;
+extern IActivationFactory *launcher_factory;
+extern IActivationFactory *push_channel_factory;
+extern IActivationFactory *extended_execution_factory;
+HRESULT completed_async_create( REFIID iid, HRESULT error, UINT32 result, IInspectable **out );
+
+HRESULT completed_async_hstring_create( HRESULT error, HSTRING result, IAsyncOperation_HSTRING **out );
+
+extern IActivationFactory *user_activity_factory;
 
 #define DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from, iface_mem, expr )             \
     static inline impl_type *impl_from( iface_type *iface )                                        \
@@ -78,3 +97,5 @@ extern IActivationFactory *design_mode_factory;
     DEFINE_IINSPECTABLE_( pfx, iface_type, impl_type, impl_from_##iface_type, iface_type##_iface, &impl->base_iface )
 
 #endif
+
+extern IActivationFactory *user_picker_factory;

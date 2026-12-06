@@ -45,4 +45,6 @@ extern SYSTEM_BASIC_INFORMATION system_info;
 extern WCHAR *FILE_name_AtoW( LPCSTR name, BOOL alloc );
 extern DWORD FILE_name_WtoA( LPCWSTR src, INT srclen, LPSTR dest, INT destlen );
 
+extern void init_appcontainer_startup_thread(void);
+
 #endif

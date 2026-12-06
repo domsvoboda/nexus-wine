@@ -18,6 +18,7 @@
  */
 
 #include "dxgi_private.h"
+#include "wine/uwp_window.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(dxgi);
 
@@ -320,10 +321,31 @@ static HRESULT STDMETHODCALLTYPE dxgi_factory_CreateSwapChainForCoreWindow(IWine
         IUnknown *device, IUnknown *window, const DXGI_SWAP_CHAIN_DESC1 *desc,
         IDXGIOutput *output, IDXGISwapChain1 **swapchain)
 {
-    FIXME("iface %p, device %p, window %p, desc %p, output %p, swapchain %p stub!\n",
-            iface, device, window, desc, output, swapchain);
+    struct uwp_window_interop *interop;
+    HWND hwnd;
+    HRESULT hr;
 
-    return E_NOTIMPL;
+    TRACE("iface %p, device %p, window %p, desc %p, output %p, swapchain %p.\n",
+            iface, device, window, desc, output, swapchain);
+    if (!device || !window || !desc || !swapchain) return DXGI_ERROR_INVALID_CALL;
+    *swapchain = NULL;
+    if (desc->SwapEffect != DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL && desc->SwapEffect != DXGI_SWAP_EFFECT_FLIP_DISCARD)
+        return DXGI_ERROR_INVALID_CALL;
+    if (FAILED(IUnknown_QueryInterface(window, &uwp_core_window_interop_iid, (void **)&interop)))
+        return DXGI_ERROR_INVALID_CALL;
+    hr = interop->lpVtbl->get_WindowHandle(interop, &hwnd);
+    interop->lpVtbl->Release(interop);
+    if (FAILED(hr) || !hwnd) return DXGI_ERROR_INVALID_CALL;
+    hr = dxgi_factory_CreateSwapChainForHwnd(iface, device, hwnd, desc, NULL, output, swapchain);
+    if (FAILED(hr)) return hr;
+    hr = dxgi_swapchain_set_core_window(*swapchain, window);
+    if (hr == E_NOINTERFACE) hr = DXGI_ERROR_UNSUPPORTED;
+    if (FAILED(hr))
+    {
+        IDXGISwapChain1_Release(*swapchain);
+        *swapchain = NULL;
+    }
+    return hr;
 }
 
 static HRESULT STDMETHODCALLTYPE dxgi_factory_GetSharedResourceAdapterLuid(IWineDXGIFactory *iface,
@@ -378,13 +400,91 @@ static void STDMETHODCALLTYPE dxgi_factory_UnregisterOcclusionStatus(IWineDXGIFa
     FIXME("iface %p, cookie %#lx stub!\n", iface, cookie);
 }
 
+struct composition_window_request
+{
+    HANDLE ready;
+    UINT width, height;
+    HWND window;
+    DWORD error;
+};
+
+static LRESULT CALLBACK composition_window_proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+{
+    HWND input = GetPropW(window, L"WineIndependentInputWindow");
+    if (message == WM_WINE_INDEPENDENT_CAPTURE) return uwp_window_capture(window, wparam);
+    if (message == WM_SETCURSOR && GetPropW(window, L"WineIndependentInputCursorHidden"))
+    {
+        SetCursor(NULL);
+        return TRUE;
+    }
+    if (input && ((message >= WM_MOUSEFIRST && message <= WM_MOUSELAST) || message == WM_MOUSELEAVE))
+    {
+        PostMessageW(input, message, wparam, lparam);
+    }
+    if (input && message == WM_CAPTURECHANGED)
+    {
+        POINT point;
+        if (GetCursorPos(&point) && ScreenToClient(window, &point))
+            PostMessageW(input, message, 0, MAKELPARAM(point.x, point.y));
+    }
+    if (message == WM_CLOSE) { DestroyWindow(window); return 0; }
+    if (message == WM_DESTROY) { PostQuitMessage(0); return 0; }
+    return DefWindowProcW(window, message, wparam, lparam);
+}
+
+static DWORD WINAPI composition_window_thread(void *arg)
+{
+    struct composition_window_request *request = arg;
+    WNDCLASSW cls = {0};
+    MSG msg;
+    cls.lpfnWndProc = composition_window_proc;
+    cls.hInstance = GetModuleHandleW(L"dxgi.dll");
+    cls.lpszClassName = L"WineDXGICompositionWindow";
+    RegisterClassW(&cls);
+    request->window = CreateWindowExW(0, cls.lpszClassName, L"", WS_POPUP, 0, 0,
+                                      request->width, request->height, NULL, NULL, cls.hInstance, NULL);
+    request->error = GetLastError();
+    if (!request->window) { SetEvent(request->ready); return 0; }
+    SetEvent(request->ready);
+    while (GetMessageW(&msg, NULL, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    return 0;
+}
+
+static HRESULT create_composition_window(UINT width, UINT height, HWND *window)
+{
+    struct composition_window_request request = {0};
+    HANDLE thread;
+    HRESULT hr;
+    if (!(request.ready = CreateEventW(NULL, FALSE, FALSE, NULL))) return HRESULT_FROM_WIN32(GetLastError());
+    request.width = width; request.height = height;
+    if (!(thread = CreateThread(NULL, 0, composition_window_thread, &request, 0, NULL)))
+    { hr = HRESULT_FROM_WIN32(GetLastError()); CloseHandle(request.ready); return hr; }
+    WaitForSingleObject(request.ready, INFINITE);
+    *window = request.window;
+    hr = request.window ? S_OK : HRESULT_FROM_WIN32(request.error);
+    CloseHandle(thread);
+    CloseHandle(request.ready);
+    return hr;
+}
+
 static HRESULT STDMETHODCALLTYPE dxgi_factory_CreateSwapChainForComposition(IWineDXGIFactory *iface,
         IUnknown *device, const DXGI_SWAP_CHAIN_DESC1 *desc, IDXGIOutput *output, IDXGISwapChain1 **swapchain)
 {
-    FIXME("iface %p, device %p, desc %p, output %p, swapchain %p stub!\n",
-            iface, device, desc, output, swapchain);
-
-    return E_NOTIMPL;
+    HWND window; HRESULT hr;
+    TRACE("iface %p, device %p, desc %p, output %p, swapchain %p.\n", iface, device, desc, output, swapchain);
+    if (!swapchain) return DXGI_ERROR_INVALID_CALL;
+    *swapchain = NULL;
+    if (!device || !desc || !desc->Width || !desc->Height || desc->Scaling != DXGI_SCALING_STRETCH ||
+        desc->SwapEffect != DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL || !dxgi_validate_swapchain_desc(desc)) return DXGI_ERROR_INVALID_CALL;
+    if (FAILED(hr = create_composition_window(desc->Width, desc->Height, &window))) return hr;
+    hr = dxgi_factory_CreateSwapChainForHwnd(iface, device, window, desc, NULL, output, swapchain);
+    if (SUCCEEDED(hr))
+    {
+        hr = dxgi_swapchain_set_composition_window(*swapchain, window);
+        if (FAILED(hr)) { IDXGISwapChain1_Release(*swapchain); *swapchain = NULL; }
+    }
+    if (FAILED(hr)) PostMessageW(window, WM_CLOSE, 0, 0);
+    return hr;
 }
 
 static UINT STDMETHODCALLTYPE dxgi_factory_GetCreationFlags(IWineDXGIFactory *iface)

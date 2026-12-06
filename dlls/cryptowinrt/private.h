@@ -39,7 +39,21 @@
 
 #include "async_private.h"
 
+typedef interface __x_ABI_CWindows_CSecurity_CCryptography_CCore_CICryptographicKey ICryptographicKey;
+
+extern IActivationFactory *asymmetric_names_activation_factory;
+extern IActivationFactory *asymmetric_provider_activation_factory;
+
+BOOL is_asymmetric_key(ICryptographicKey *iface);
+HRESULT asymmetric_crypt(BOOL encrypt, ICryptographicKey *iface, IBuffer *buffer, IBuffer *iv, IBuffer **out);
+HRESULT asymmetric_sign(ICryptographicKey *iface, IBuffer *buffer, IBuffer **out);
+HRESULT asymmetric_verify(ICryptographicKey *iface, IBuffer *buffer, IBuffer *signature, boolean *out);
 extern IActivationFactory *credentials_activation_factory;
+extern IActivationFactory *hash_activation_factory;
+HRESULT symmetric_get_factory(const WCHAR *name, IActivationFactory **out);
+
+HRESULT crypto_buffer_data(IBuffer *buffer, BYTE **data, UINT32 *length);
+HRESULT crypto_buffer_create(const BYTE *data, UINT32 size, IBuffer **out);
 
 extern HRESULT async_operation_boolean_create( IUnknown *invoker, IUnknown *param, async_operation_callback callback,
                                                IAsyncOperation_boolean **out );

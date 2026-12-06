@@ -29,11 +29,20 @@ HRESULT WINAPI SetSocketMediaStreamingMode(BOOL value)
     return S_OK;
 }
 
+extern HRESULT message_websocket_factory(HSTRING name, void **out);
+
+extern HRESULT xboxlive_device_factory(HSTRING name, void **out);
+extern HRESULT xboxlive_template_factory(HSTRING name, void **out);
+
 HRESULT WINAPI DllGetActivationFactory(HSTRING classid, void **factory)
 {
+    HRESULT hr;
+
     FIXME("class %s, factory %p.\n", debugstr_hstring(classid), factory);
 
-    *factory = NULL;
-
-    return CLASS_E_CLASSNOTAVAILABLE;
+    hr = message_websocket_factory(classid, factory);
+    if (hr != CLASS_E_CLASSNOTAVAILABLE) return hr;
+    hr = xboxlive_device_factory(classid, factory);
+    if (hr != CLASS_E_CLASSNOTAVAILABLE) return hr;
+    return xboxlive_template_factory(classid, factory);
 }

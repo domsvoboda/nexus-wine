@@ -605,8 +605,20 @@ HKLM,%MciExtStr%,"wmx",,"MPEGVideo"
 HKLM,%MciExtStr%,"wvx",,"MPEGVideo"
 
 [Misc]
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Networking.Sockets.MessageWebSocket,"DllPath",0,"%11%\windows.networking.dll"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Networking.Sockets.MessageWebSocket,"ThreadingModel",0x10001,0
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Networking.XboxLive.XboxLiveDeviceAddress,"DllPath",0,"%11%\windows.networking.dll"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Networking.XboxLive.XboxLiveDeviceAddress,"ThreadingModel",0x10001,0
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Networking.XboxLive.XboxLiveEndpointPairTemplate,"DllPath",0,"%11%\windows.networking.dll"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Networking.XboxLive.XboxLiveEndpointPairTemplate,"ThreadingModel",0x10001,0
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.UI.Popups.MessageDialog,"DllPath",0,"%11%\xgameruntime.dll"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.UI.Popups.MessageDialog,"ThreadingModel",0x10001,0
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.UI.Popups.UICommand,"DllPath",0,"%11%\xgameruntime.dll"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.UI.Popups.UICommand,"ThreadingModel",0x10001,0
 HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Services.Store.StoreContext,"DllPath",0,"%11%\xgameruntime.dll"
 HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.Services.Store.StoreContext,"ThreadingModel",0x10001,0
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.ApplicationModel.Store.CurrentApp,"DllPath",0,"%11%\xgameruntime.dll"
+HKLM,Software\Microsoft\WindowsRuntime\ActivatableClassId\Windows.ApplicationModel.Store.CurrentApp,"ThreadingModel",0x10001,0
 HKLM,Software\Borland\Database Engine\Settings\SYSTEM\INIT,SHAREDMEMLOCATION,,9000
 HKLM,Software\Clients,,16
 HKLM,Software\Clients\Mail,,2,"Native Mail Client"
@@ -766,6 +778,8 @@ HKLM,SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x86,"Version",2,"14.42.344
 11,,resampledmo.dll,1
 11,,urlmon.dll,1
 11,,vidreszr.dll,1
+11,,windows.system.power.dll,1
+11,,windows.ui.dll,1
 11,,windowscodecs.dll,1
 11,,winegstreamer.dll,1
 55,,wineps.drv,1
@@ -1376,6 +1390,7 @@ sortdefault.nls
 [WinmdFiles]
 windows.applicationmodel.winmd
 windows.globalization.winmd
+windows.globalization.datetimeformatting.winmd
 windows.graphics.winmd
 windows.media.winmd
 windows.networking.winmd

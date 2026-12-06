@@ -26,6 +26,10 @@
 #endif /* XAPOFX1_VER */
 #include "xaudio_private.h"
 #include "xapofx.h"
+#if XAUDIO2_VER >= 8
+#include "FAPOFX.h"
+#include "winbase.h"
+#endif
 
 #include "wine/debug.h"
 
@@ -40,21 +44,41 @@ HRESULT CDECL CreateFX(REFCLSID clsid, IUnknown **out, void *initdata, UINT32 in
     IUnknown *obj;
     const GUID *class = NULL;
     IClassFactory *cf;
+    UINT32 expected_size = 0;
+    union
+    {
+        FAPOFXEQParameters eq;
+        FAPOFXEchoParameters echo;
+        FAPOFXReverbParameters reverb;
+        FAPOFXMasteringLimiterParameters limiter;
+    } parameters;
 
     *out = NULL;
 
     if(IsEqualGUID(clsid, &CLSID_FXReverb27) ||
             IsEqualGUID(clsid, &CLSID_FXReverb))
+    {
         class = &CLSID_FXReverb;
+        expected_size = sizeof(parameters.reverb);
+    }
     else if(IsEqualGUID(clsid, &CLSID_FXEQ27) ||
             IsEqualGUID(clsid, &CLSID_FXEQ))
+    {
         class = &CLSID_FXEQ;
+        expected_size = sizeof(parameters.eq);
+    }
     else if(IsEqualGUID(clsid, &CLSID_FXEcho27) ||
             IsEqualGUID(clsid, &CLSID_FXEcho))
+    {
         class = &CLSID_FXEcho;
+        expected_size = sizeof(parameters.echo);
+    }
     else if(IsEqualGUID(clsid, &CLSID_FXMasteringLimiter27) ||
             IsEqualGUID(clsid, &CLSID_FXMasteringLimiter))
+    {
         class = &CLSID_FXMasteringLimiter;
+        expected_size = sizeof(parameters.limiter);
+    }
 
     if(class){
         hr = make_xapo_factory(class, &IID_IClassFactory, (void**)&cf);
@@ -73,7 +97,20 @@ HRESULT CDECL CreateFX(REFCLSID clsid, IUnknown **out, void *initdata, UINT32 in
         }
     }
 
-    if(initdata && initdata_bytes > 0){
+    /* Legacy callers of the two-argument CreateFX ABI leave the trailing
+     * arguments unspecified. For built-in effects, consume only a readable
+     * parameter block of the expected size. Custom effects define their own
+     * initialization format. */
+    if (class)
+    {
+        if (initdata && initdata_bytes == expected_size &&
+            ReadProcessMemory( GetCurrentProcess(), initdata, &parameters, expected_size, NULL ))
+            initdata = &parameters;
+        else
+            initdata = NULL;
+    }
+    if (initdata && initdata_bytes)
+    {
         IXAPO *xapo;
 
         hr = IUnknown_QueryInterface(obj, &IID_IXAPO, (void**)&xapo);

@@ -35,6 +35,8 @@
 #define WIDL_using_Windows_Storage
 #include "windows.applicationmodel.h"
 #include "windows.management.deployment.h"
+#define WIDL_using_Windows_ApplicationModel_DataTransfer
+#include "windows.applicationmodel.datatransfer.h"
 
 #include "wine/test.h"
 #include "winrt_test.h"
@@ -824,9 +826,44 @@ static void test_DesignMode(void)
     check_interface( factory, &IID_IActivationFactory, TRUE, FALSE );
     check_interface( factory, &IID_IDesignModeStatics, TRUE, FALSE );
     check_interface( factory, &IID_IDesignModeStatics2, TRUE, TRUE );
+    {
+        IDesignModeStatics *statics;
+        boolean enabled = TRUE;
+        hr = IActivationFactory_QueryInterface( factory, &IID_IDesignModeStatics, (void **)&statics );
+        ok( hr == S_OK, "got hr %#lx.\n", hr );
+        if (SUCCEEDED(hr))
+        {
+            hr = IDesignModeStatics_get_DesignModeEnabled( statics, &enabled );
+            ok( hr == S_OK && !enabled, "got hr %#lx, enabled %u.\n", hr, enabled );
+            IDesignModeStatics_Release( statics );
+        }
+    }
 
     ref = IActivationFactory_Release( factory );
     ok( ref == 1, "got ref %ld.\n", ref );
+}
+
+static void test_standard_data_formats(void)
+{
+    IStandardDataFormatsStatics *statics;
+    HSTRING name, value;
+    HRESULT hr;
+
+    hr = WindowsCreateString( L"Windows.ApplicationModel.DataTransfer.StandardDataFormats",
+            ARRAY_SIZE(L"Windows.ApplicationModel.DataTransfer.StandardDataFormats") - 1, &name );
+    ok( hr == S_OK, "WindowsCreateString returned %#lx.\n", hr );
+    hr = RoGetActivationFactory( name, &IID_IStandardDataFormatsStatics, (void **)&statics );
+    WindowsDeleteString( name );
+    ok( hr == S_OK, "RoGetActivationFactory returned %#lx.\n", hr );
+    if (FAILED( hr )) return;
+    hr = IStandardDataFormatsStatics_get_Text( statics, &value );
+    ok( hr == S_OK, "Text returned %#lx.\n", hr );
+    if (SUCCEEDED( hr ))
+    {
+        ok( !wcscmp( WindowsGetStringRawBuffer( value, NULL ), L"Text" ), "unexpected text format.\n" );
+        WindowsDeleteString( value );
+    }
+    IStandardDataFormatsStatics_Release( statics );
 }
 
 START_TEST(model)
@@ -839,6 +876,7 @@ START_TEST(model)
     test_PackageManager();
     test_PackageStatics();
     test_DesignMode();
+    test_standard_data_formats();
 
     RoUninitialize();
 }

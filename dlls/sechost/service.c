@@ -2070,6 +2070,7 @@ static DWORD WINAPI device_notify_proc( void *arg )
     WCHAR endpoint[] = L"\\pipe\\wine_plugplay";
     WCHAR protseq[] = L"ncacn_np";
     RPC_WSTR binding_str;
+    HANDLE shutdown_event;
     DWORD err = ERROR_SUCCESS;
     struct device_notify *notify, *event, *next;
     struct list events = LIST_INIT(events);
@@ -2110,6 +2111,9 @@ static DWORD WINAPI device_notify_proc( void *arg )
         return 1;
     }
 
+    /* A null process handle opens the event without making this process a system process. */
+    if (NtSetInformationProcess( NULL, ProcessWineMakeProcessSystem, &shutdown_event, sizeof(shutdown_event) ))
+        shutdown_event = NULL;
     for (;;)
     {
         path = NULL;
@@ -2127,7 +2131,11 @@ static DWORD WINAPI device_notify_proc( void *arg )
 
         if (err)
         {
-            ERR("failed to get event, error %lu\n", err);
+            if (err == RPC_S_CALL_FAILED && shutdown_event &&
+                WaitForSingleObject( shutdown_event, 0 ) == WAIT_OBJECT_0)
+                TRACE( "device notification RPC closed during service shutdown\n" );
+            else
+                ERR( "failed to get event, error %lu\n", err );
             break;
         }
 
@@ -2161,6 +2169,7 @@ static DWORD WINAPI device_notify_proc( void *arg )
     }
     __ENDTRY
 
+    if (shutdown_event) CloseHandle( shutdown_event );
     RpcBindingFree( &plugplay_binding_handle );
     return 0;
 }

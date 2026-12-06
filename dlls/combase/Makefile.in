@@ -13,6 +13,8 @@ SOURCES = \
 	irpcss.idl \
 	malloc.c \
 	marshal.c \
+	package.c \
+	package_framework.c \
 	roapi.c \
 	rpc.c \
 	string.c \

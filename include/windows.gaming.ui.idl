@@ -27,6 +27,37 @@ import "windows.foundation.idl";
 
 namespace Windows.Gaming.UI {
     runtimeclass GameBar;
+    runtimeclass GameChatOverlay;
+    typedef enum GameChatMessageOrigin GameChatMessageOrigin;
+    typedef enum GameChatOverlayPosition GameChatOverlayPosition;
+    [contract(Windows.Foundation.UniversalApiContract, 5.0)]
+    enum GameChatMessageOrigin { Voice = 0, Text = 1 };
+    [contract(Windows.Foundation.UniversalApiContract, 5.0)]
+    enum GameChatOverlayPosition {
+        BottomCenter = 0, BottomLeft = 1, BottomRight = 2, MiddleRight = 3,
+        MiddleLeft = 4, TopCenter = 5, TopLeft = 6, TopRight = 7
+    };
+
+    [contract(Windows.Foundation.UniversalApiContract, 5.0),
+     exclusiveto(Windows.Gaming.UI.GameChatOverlay),
+     uuid(fbc64865-f6fc-4a48-ae07-03ac6ed43704)]
+    interface IGameChatOverlay : IInspectable
+    {
+        [propget] HRESULT DesiredPosition([out, retval] GameChatOverlayPosition *value);
+        [propput] HRESULT DesiredPosition([in] GameChatOverlayPosition value);
+        HRESULT AddMessage([in] HSTRING sender, [in] HSTRING message, [in] GameChatMessageOrigin origin);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 5.0),
+     exclusiveto(Windows.Gaming.UI.GameChatOverlay),
+     uuid(89acf614-7867-49f7-9687-25d9dbf444d1)]
+    interface IGameChatOverlayStatics : IInspectable
+    {
+        HRESULT GetDefault([out, retval] Windows.Gaming.UI.GameChatOverlay **value);
+    }
+    [contract(Windows.Foundation.UniversalApiContract, 5.0), marshaling_behavior(agile),
+     static(Windows.Gaming.UI.IGameChatOverlayStatics, Windows.Foundation.UniversalApiContract, 5.0), threading(both)]
+    runtimeclass GameChatOverlay { [default] interface Windows.Gaming.UI.IGameChatOverlay; }
+
 
     [
         contract(Windows.Foundation.UniversalApiContract, 2.0),

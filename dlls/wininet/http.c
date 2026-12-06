@@ -4425,12 +4425,12 @@ static BOOL HTTP_ParseTime(SYSTEMTIME *st, LPCWSTR *str)
     num = wcstoul(ptr, &nextPtr, 10);
     if (!nextPtr || nextPtr <= ptr || *nextPtr != ':')
     {
-        ERR("unexpected time format %s\n", debugstr_w(ptr));
+        WARN("unexpected time format %s\n", debugstr_w(ptr));
         return FALSE;
     }
     if (num > 23)
     {
-        ERR("unexpected hour in time format %s\n", debugstr_w(ptr));
+        WARN("unexpected hour in time format %s\n", debugstr_w(ptr));
         return FALSE;
     }
     ptr = nextPtr + 1;
@@ -4438,12 +4438,12 @@ static BOOL HTTP_ParseTime(SYSTEMTIME *st, LPCWSTR *str)
     num = wcstoul(ptr, &nextPtr, 10);
     if (!nextPtr || nextPtr <= ptr || *nextPtr != ':')
     {
-        ERR("unexpected time format %s\n", debugstr_w(ptr));
+        WARN("unexpected time format %s\n", debugstr_w(ptr));
         return FALSE;
     }
     if (num > 59)
     {
-        ERR("unexpected minute in time format %s\n", debugstr_w(ptr));
+        WARN("unexpected minute in time format %s\n", debugstr_w(ptr));
         return FALSE;
     }
     ptr = nextPtr + 1;
@@ -4451,12 +4451,12 @@ static BOOL HTTP_ParseTime(SYSTEMTIME *st, LPCWSTR *str)
     num = wcstoul(ptr, &nextPtr, 10);
     if (!nextPtr || nextPtr <= ptr)
     {
-        ERR("unexpected time format %s\n", debugstr_w(ptr));
+        WARN("unexpected time format %s\n", debugstr_w(ptr));
         return FALSE;
     }
     if (num > 59)
     {
-        ERR("unexpected second in time format %s\n", debugstr_w(ptr));
+        WARN("unexpected second in time format %s\n", debugstr_w(ptr));
         return FALSE;
     }
     *str = nextPtr;
@@ -4478,7 +4478,7 @@ static BOOL HTTP_ParseDateAsAsctime(LPCWSTR value, FILETIME *ft)
     st.wDayOfWeek = HTTP_ParseWkday(day);
     if (st.wDayOfWeek >= 7)
     {
-        ERR("unexpected weekday %s\n", debugstr_w(day));
+        WARN("unexpected weekday %s\n", debugstr_w(day));
         return FALSE;
     }
 
@@ -4492,7 +4492,7 @@ static BOOL HTTP_ParseDateAsAsctime(LPCWSTR value, FILETIME *ft)
     st.wMonth = HTTP_ParseMonth(month);
     if (!st.wMonth || st.wMonth > 12)
     {
-        ERR("unexpected month %s\n", debugstr_w(month));
+        WARN("unexpected month %s\n", debugstr_w(month));
         return FALSE;
     }
 
@@ -4502,7 +4502,7 @@ static BOOL HTTP_ParseDateAsAsctime(LPCWSTR value, FILETIME *ft)
     num = wcstoul(ptr, &nextPtr, 10);
     if (!nextPtr || nextPtr <= ptr || !num || num > 31)
     {
-        ERR("unexpected day %s\n", debugstr_w(ptr));
+        WARN("unexpected day %s\n", debugstr_w(ptr));
         return FALSE;
     }
     ptr = nextPtr;
@@ -4520,7 +4520,7 @@ static BOOL HTTP_ParseDateAsAsctime(LPCWSTR value, FILETIME *ft)
     num = wcstoul(ptr, &nextPtr, 10);
     if (!nextPtr || nextPtr <= ptr || num < 1601 || num > 30827)
     {
-        ERR("unexpected year %s\n", debugstr_w(ptr));
+        WARN("unexpected year %s\n", debugstr_w(ptr));
         return FALSE;
     }
     ptr = nextPtr;
@@ -4534,7 +4534,7 @@ static BOOL HTTP_ParseDateAsAsctime(LPCWSTR value, FILETIME *ft)
      */
     if (*ptr && (wcscmp(ptr, L"GMT") && wcscmp(ptr, L"UTC")))
     {
-        ERR("unexpected timezone %s\n", debugstr_w(ptr));
+        WARN("unexpected timezone %s\n", debugstr_w(ptr));
         return FALSE;
     }
     return SystemTimeToFileTime(&st, ft);
@@ -4597,7 +4597,7 @@ static BOOL HTTP_ParseRfc1123Date(LPCWSTR value, FILETIME *ft)
     num = wcstoul(ptr, &nextPtr, 10);
     if (!nextPtr || nextPtr <= ptr || num < 1601 || num > 30827)
     {
-        ERR("unexpected year %s\n", debugstr_w(value));
+        WARN("unexpected year %s\n", debugstr_w(value));
         return FALSE;
     }
     ptr = nextPtr;
@@ -4611,7 +4611,7 @@ static BOOL HTTP_ParseRfc1123Date(LPCWSTR value, FILETIME *ft)
 
     if (wcscmp(ptr, L"GMT") && wcscmp(ptr, L"UTC"))
     {
-        ERR("unexpected time zone %s\n", debugstr_w(ptr));
+        WARN("unexpected time zone %s\n", debugstr_w(ptr));
         return FALSE;
     }
     return SystemTimeToFileTime(&st, ft);
@@ -4652,7 +4652,7 @@ static BOOL HTTP_ParseRfc850Date(LPCWSTR value, FILETIME *ft)
         st.wDayOfWeek = HTTP_ParseWkday(day);
         if (st.wDayOfWeek > 6)
         {
-            ERR("unexpected weekday %s\n", debugstr_wn(value, ptr - value));
+            WARN("unexpected weekday %s\n", debugstr_wn(value, ptr - value));
             return FALSE;
         }
     }
@@ -4663,13 +4663,13 @@ static BOOL HTTP_ParseRfc850Date(LPCWSTR value, FILETIME *ft)
         st.wDayOfWeek = HTTP_ParseWeekday(day);
         if (st.wDayOfWeek > 6)
         {
-            ERR("unexpected weekday %s\n", debugstr_wn(value, ptr - value));
+            WARN("unexpected weekday %s\n", debugstr_wn(value, ptr - value));
             return FALSE;
         }
     }
     else
     {
-        ERR("unexpected weekday %s\n", debugstr_wn(value, ptr - value));
+        WARN("unexpected weekday %s\n", debugstr_wn(value, ptr - value));
         return FALSE;
     }
     ptr++;
@@ -4680,7 +4680,7 @@ static BOOL HTTP_ParseRfc850Date(LPCWSTR value, FILETIME *ft)
     num = wcstoul(ptr, &nextPtr, 10);
     if (!nextPtr || nextPtr <= ptr || !num || num > 31)
     {
-        ERR("unexpected day %s\n", debugstr_w(value));
+        WARN("unexpected day %s\n", debugstr_w(value));
         return FALSE;
     }
     ptr = nextPtr;
@@ -4688,7 +4688,7 @@ static BOOL HTTP_ParseRfc850Date(LPCWSTR value, FILETIME *ft)
 
     if (*ptr != '-')
     {
-        ERR("unexpected month format %s\n", debugstr_w(ptr));
+        WARN("unexpected month format %s\n", debugstr_w(ptr));
         return FALSE;
     }
     ptr++;
@@ -4700,13 +4700,13 @@ static BOOL HTTP_ParseRfc850Date(LPCWSTR value, FILETIME *ft)
     st.wMonth = HTTP_ParseMonth(month);
     if (!st.wMonth || st.wMonth > 12)
     {
-        ERR("unexpected month %s\n", debugstr_w(month));
+        WARN("unexpected month %s\n", debugstr_w(month));
         return FALSE;
     }
 
     if (*ptr != '-')
     {
-        ERR("unexpected year format %s\n", debugstr_w(ptr));
+        WARN("unexpected year format %s\n", debugstr_w(ptr));
         return FALSE;
     }
     ptr++;
@@ -4714,7 +4714,7 @@ static BOOL HTTP_ParseRfc850Date(LPCWSTR value, FILETIME *ft)
     num = wcstoul(ptr, &nextPtr, 10);
     if (!nextPtr || nextPtr <= ptr || num < 1601 || num > 30827)
     {
-        ERR("unexpected year %s\n", debugstr_w(value));
+        WARN("unexpected year %s\n", debugstr_w(value));
         return FALSE;
     }
     ptr = nextPtr;
@@ -4728,7 +4728,7 @@ static BOOL HTTP_ParseRfc850Date(LPCWSTR value, FILETIME *ft)
 
     if (wcscmp(ptr, L"GMT") && wcscmp(ptr, L"UTC"))
     {
-        ERR("unexpected time zone %s\n", debugstr_w(ptr));
+        WARN("unexpected time zone %s\n", debugstr_w(ptr));
         return FALSE;
     }
     return SystemTimeToFileTime(&st, ft);
@@ -4750,20 +4750,21 @@ static BOOL HTTP_ParseDate(LPCWSTR value, FILETIME *ft)
         {
             ret = HTTP_ParseRfc850Date(value, ft);
             if (!ret)
-                ERR("unexpected date format %s\n", debugstr_w(value));
+                WARN("unexpected date format %s\n", debugstr_w(value));
         }
     }
     else
     {
         ret = HTTP_ParseDateAsAsctime(value, ft);
         if (!ret)
-            ERR("unexpected date format %s\n", debugstr_w(value));
+            WARN("unexpected date format %s\n", debugstr_w(value));
     }
     return ret;
 }
 
 static void HTTP_ProcessExpires(http_request_t *request)
 {
+    static const SYSTEMTIME expired = {.wYear = 2000, .wMonth = 1, .wDay = 1};
     BOOL expirationFound = FALSE;
     int headerIndex;
 
@@ -4826,14 +4827,16 @@ static void HTTP_ProcessExpires(http_request_t *request)
         headerIndex = HTTP_GetCustomHeaderIndex(request, L"Expires", 0, FALSE);
         if (headerIndex != -1)
         {
-            LPHTTPHEADERW expiresHeader = &request->custHeaders[headerIndex];
+            const WCHAR *value = request->custHeaders[headerIndex].lpszValue;
             FILETIME ft;
 
-            if (HTTP_ParseDate(expiresHeader->lpszValue, &ft))
-            {
-                expirationFound = TRUE;
-                request->expires = ft;
-            }
+            /* RFC 9111 requires invalid Expires values to be considered stale.
+             * Use a past date that fits in the URL cache's DOS date format;
+             * the cache interprets a zero timestamp as having no expiration. */
+            if (!HTTP_ParseDate(value, &ft) || (!ft.dwLowDateTime && !ft.dwHighDateTime))
+                SystemTimeToFileTime(&expired, &ft);
+            request->expires = ft;
+            expirationFound = TRUE;
         }
     }
     if (!expirationFound)

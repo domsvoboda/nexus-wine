@@ -1,0 +1,3 @@
+HKLM { NoRemove Software { NoRemove Microsoft { NoRemove WindowsRuntime { NoRemove ActivatableClassId {
+    ForceRemove Windows.Foundation.Diagnostics.LoggingFields { val 'DllPath' = s '%MODULE%' }
+} } } } }

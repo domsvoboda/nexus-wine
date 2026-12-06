@@ -241,12 +241,13 @@ HRESULT async_operation_##result_type##_create(struct data_writer *data_writer, 
     return S_OK;                                                                                                  \
 }                                                                                                                 \
 
-static HRESULT buffer_create(UINT32 capacity, IBuffer **out)
+HRESULT storage_buffer_create(UINT32 capacity, IBuffer **out)
 {
     IBufferFactory *buffer_factory;
     HRESULT hr;
 
-    IActivationFactory_QueryInterface(buffer_activation_factory, &IID_IBufferFactory, (void **)&buffer_factory);
+    if (FAILED(hr = IActivationFactory_QueryInterface(buffer_activation_factory, &IID_IBufferFactory,
+                                                       (void **)&buffer_factory))) return hr;
     hr = IBufferFactory_Create(buffer_factory, capacity, out);
     IBufferFactory_Release(buffer_factory);
     return hr;
@@ -261,6 +262,7 @@ struct data_writer
     IBuffer *buffer;
     byte *data;
     BOOL storing;
+    UnicodeEncoding encoding;
 };
 
 static HRESULT data_writer_async_complete(struct data_writer *impl);
@@ -295,7 +297,7 @@ static HRESULT data_writer_init_buffer(struct data_writer *impl, UINT32 extra_ca
         capacity = max(new_capacity, capacity + capacity / 2u);
     }
 
-    if (FAILED(hr = buffer_create(capacity, &buffer)))
+    if (FAILED(hr = storage_buffer_create(capacity, &buffer)))
         return hr;
 
     IBuffer_QueryInterface(buffer, &IID_IBufferByteAccess, (void **)&access);
@@ -308,6 +310,7 @@ static HRESULT data_writer_init_buffer(struct data_writer *impl, UINT32 extra_ca
         IBuffer_Release(impl->buffer);
     }
 
+    IBuffer_put_Length(buffer, pos);
     impl->buffer = buffer;
     impl->data = data;
 
@@ -405,14 +408,17 @@ static HRESULT WINAPI data_writer_get_UnstoredBufferLength(IDataWriter *iface, U
 
 static HRESULT WINAPI data_writer_get_UnicodeEncoding(IDataWriter *iface, UnicodeEncoding *value)
 {
-    FIXME("iface %p, value %p stub!\n", iface, value);
-    return E_NOTIMPL;
+    if (!value) return E_POINTER;
+    *value = impl_from_IDataWriter(iface)->encoding;
+    return S_OK;
 }
 
 static HRESULT WINAPI data_writer_put_UnicodeEncoding(IDataWriter *iface, UnicodeEncoding value)
 {
-    FIXME("iface %p, value %u stub!\n", iface, value);
-    return E_NOTIMPL;
+    if (value != UnicodeEncoding_Utf8 && value != UnicodeEncoding_Utf16LE && value != UnicodeEncoding_Utf16BE)
+        return E_INVALIDARG;
+    impl_from_IDataWriter(iface)->encoding = value;
+    return S_OK;
 }
 
 static HRESULT WINAPI data_writer_get_ByteOrder(IDataWriter *iface, ByteOrder *value)
@@ -535,16 +541,59 @@ static HRESULT WINAPI data_writer_WriteTimeSpan(IDataWriter *iface, TimeSpan val
     return E_NOTIMPL;
 }
 
-static HRESULT WINAPI data_writer_WriteString(IDataWriter *iface, HSTRING value, UINT32 *code_unit_count)
-{
-    FIXME("iface %p, value %p, code_unit_count %p stub!\n", iface, value, code_unit_count);
-    return E_NOTIMPL;
-}
-
 static HRESULT WINAPI data_writer_MeasureString(IDataWriter *iface, HSTRING value, UINT32 *code_unit_count)
 {
-    FIXME("iface %p, value %p, code_unit_count %p stub!\n", iface, value, code_unit_count);
-    return E_NOTIMPL;
+    struct data_writer *impl = impl_from_IDataWriter(iface);
+    const WCHAR *text;
+    UINT32 length;
+    int count;
+
+    if (!code_unit_count) return E_POINTER;
+    *code_unit_count = 0;
+    text = WindowsGetStringRawBuffer(value, &length);
+    if (!length) return S_OK;
+    if (impl->encoding == UnicodeEncoding_Utf8)
+    {
+        if (length > INT_MAX) return E_OUTOFMEMORY;
+        if (!(count = WideCharToMultiByte(CP_UTF8, 0, text, length, NULL, 0, NULL, NULL)))
+            return HRESULT_FROM_WIN32(GetLastError());
+        *code_unit_count = count;
+    }
+    else
+    {
+        if (length > MAXDWORD / sizeof(WCHAR)) return E_OUTOFMEMORY;
+        *code_unit_count = length * sizeof(WCHAR);
+    }
+    return S_OK;
+}
+
+static HRESULT WINAPI data_writer_WriteString(IDataWriter *iface, HSTRING value, UINT32 *code_unit_count)
+{
+    struct data_writer *impl = impl_from_IDataWriter(iface);
+    const WCHAR *text;
+    UINT32 length, size, pos, i;
+    HRESULT hr;
+
+    if (!code_unit_count) return E_POINTER;
+    *code_unit_count = 0;
+    if (FAILED(hr = data_writer_MeasureString(iface, value, &size))) return hr;
+    if (!size) return S_OK;
+    if (FAILED(hr = data_writer_init_buffer(impl, size))) return hr;
+    text = WindowsGetStringRawBuffer(value, &length);
+    IBuffer_get_Length(impl->buffer, &pos);
+    if (impl->encoding == UnicodeEncoding_Utf8)
+        WideCharToMultiByte(CP_UTF8, 0, text, length, (char *)&impl->data[pos], size, NULL, NULL);
+    else if (impl->encoding == UnicodeEncoding_Utf16LE)
+        memcpy(&impl->data[pos], text, size);
+    else
+        for (i = 0; i < length; ++i)
+        {
+            impl->data[pos + i * 2] = text[i] >> 8;
+            impl->data[pos + i * 2 + 1] = text[i];
+        }
+    IBuffer_put_Length(impl->buffer, pos + size);
+    *code_unit_count = size;
+    return S_OK;
 }
 
 static HRESULT data_writer_async_complete(struct data_writer *impl)

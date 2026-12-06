@@ -3,4 +3,5 @@ IMPORTS = combase uuid
 
 SOURCES = \
 	classes.idl \
+	gamechat_overlay.c \
 	main.c

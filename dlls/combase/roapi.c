@@ -40,38 +40,46 @@ struct activatable_class_data
     DWORD threading_model;
 };
 
-static HRESULT get_library_for_classid(const WCHAR *classid, WCHAR **out)
+HRESULT package_get_activation_library(const WCHAR *classid, WCHAR **out);
+
+static HRESULT get_library_for_classid(const WCHAR *classid, WCHAR **out, BOOL *packaged)
 {
     ACTCTX_SECTION_KEYED_DATA data;
     HKEY hkey_root, hkey_class;
     DWORD type, size;
+    LONG status;
     HRESULT hr;
     WCHAR *buf = NULL;
 
     *out = NULL;
+    *packaged = FALSE;
 
     /* search activation context first */
     data.cbSize = sizeof(data);
-    if (FindActCtxSectionStringW(FIND_ACTCTX_SECTION_KEY_RETURN_HACTCTX, NULL,
+    if (FindActCtxSectionStringW(0, NULL,
             ACTIVATION_CONTEXT_SECTION_WINRT_ACTIVATABLE_CLASSES, classid, &data))
     {
         struct activatable_class_data *activatable_class = (struct activatable_class_data *)data.lpData;
         void *ptr = (BYTE *)data.lpSectionBase + activatable_class->module_offset;
-        *out = wcsdup(ptr);
+        if (!(*out = wcsdup(ptr))) return E_OUTOFMEMORY;
         return S_OK;
     }
 
-    /* load class registry key */
-    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\WindowsRuntime\\ActivatableClassId",
-                      0, KEY_READ, &hkey_root))
-        return REGDB_E_READREGDB;
-    if (RegOpenKeyExW(hkey_root, classid, 0, KEY_READ, &hkey_class))
+    /* Package classes override system-wide registration. */
+    if (SUCCEEDED(hr = package_get_activation_library(classid, out)))
     {
-        WARN("Class %s not found in registry\n", debugstr_w(classid));
-        RegCloseKey(hkey_root);
-        return REGDB_E_CLASSNOTREG;
+        *packaged = TRUE;
+        return hr;
     }
+    if (hr != REGDB_E_CLASSNOTREG) return hr;
+
+    /* load class registry key */
+    status = RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"Software\\Microsoft\\WindowsRuntime\\ActivatableClassId",
+                           0, KEY_READ, &hkey_root);
+    if (status) return status == ERROR_FILE_NOT_FOUND ? REGDB_E_CLASSNOTREG : REGDB_E_READREGDB;
+    status = RegOpenKeyExW(hkey_root, classid, 0, KEY_READ, &hkey_class);
     RegCloseKey(hkey_root);
+    if (status) return status == ERROR_FILE_NOT_FOUND ? REGDB_E_CLASSNOTREG : REGDB_E_READREGDB;
 
     /* load (and expand) DllPath registry value */
     if (RegQueryValueExW(hkey_class, L"DllPath", NULL, &type, NULL, &size))
@@ -109,6 +117,7 @@ static HRESULT get_library_for_classid(const WCHAR *classid, WCHAR **out)
     }
 
     *out = buf;
+    RegCloseKey(hkey_class);
     return S_OK;
 
 done:
@@ -151,6 +160,7 @@ HRESULT WINAPI DECLSPEC_HOTPATCH RoGetActivationFactory(HSTRING classid, REFIID 
     WCHAR *library;
     HMODULE module;
     HRESULT hr;
+    BOOL packaged;
 
     FIXME("(%s, %s, %p): semi-stub\n", debugstr_hstring(classid), debugstr_guid(iid), class_factory);
 
@@ -160,14 +170,15 @@ HRESULT WINAPI DECLSPEC_HOTPATCH RoGetActivationFactory(HSTRING classid, REFIID 
     if (FAILED(hr = ensure_mta()))
         return hr;
 
-    hr = get_library_for_classid(WindowsGetStringRawBuffer(classid, NULL), &library);
+    hr = get_library_for_classid(WindowsGetStringRawBuffer(classid, NULL), &library, &packaged);
     if (FAILED(hr))
     {
         ERR("Failed to find library for %s\n", debugstr_hstring(classid));
         return hr;
     }
 
-    if (!(module = LoadLibraryW(library)))
+    /* Packaged activation servers may keep private dependencies beside the DLL. */
+    if (!(module = LoadLibraryExW(library, NULL, packaged ? LOAD_WITH_ALTERED_SEARCH_PATH : 0)))
     {
         ERR("Failed to load module %s\n", debugstr_w(library));
         hr = HRESULT_FROM_WIN32(GetLastError());
@@ -435,39 +446,6 @@ void WINAPI RoFailFastWithErrorContextInternal2(HRESULT error, ULONG exception_c
 {
     FIXME("%#lx, %lu, %p stub.\n", error, exception_count, information);
     RaiseFailFastException(NULL, NULL, 0);
-}
-
-/***********************************************************************
- *      RoGetApartmentIdentifier (combase.@)
- */
-HRESULT WINAPI RoGetApartmentIdentifier(UINT64 *identifier)
-{
-    FIXME("(%p): stub\n", identifier);
-
-    if (!identifier)
-        return E_INVALIDARG;
-
-    *identifier = 0xdeadbeef;
-    return S_OK;
-}
-
-/***********************************************************************
- *      RoRegisterForApartmentShutdown (combase.@)
- */
-HRESULT WINAPI RoRegisterForApartmentShutdown(IApartmentShutdown *callback,
-        UINT64 *identifier, APARTMENT_SHUTDOWN_REGISTRATION_COOKIE *cookie)
-{
-    HRESULT hr;
-
-    FIXME("(%p, %p, %p): stub\n", callback, identifier, cookie);
-
-    hr = RoGetApartmentIdentifier(identifier);
-    if (FAILED(hr))
-        return hr;
-
-    if (cookie)
-        *cookie = (void *)0xcafecafe;
-    return S_OK;
 }
 
 /***********************************************************************
