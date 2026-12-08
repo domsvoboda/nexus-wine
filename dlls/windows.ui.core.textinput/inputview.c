@@ -287,19 +287,33 @@ static const struct ICoreInputView3Vtbl core_input_view3_vtbl =
 
 DEFINE_IINSPECTABLE(core_input_view4, ICoreInputView4, struct core_input_view, ICoreInputView_iface)
 
+static HRESULT primary_view_event_add(const void *handler, EventRegistrationToken *token)
+{
+    static DECLSPEC_ALIGN(8) LONG64 next_token;
+
+    if (!token) return E_POINTER;
+    token->value = 0;
+    if (!handler) return E_INVALIDARG;
+
+    /* No primary view visibility notifications are generated yet. Accept
+     * subscriptions without retaining or invoking their delegates. */
+    token->value = InterlockedIncrement64(&next_token);
+    return S_OK;
+}
+
 static HRESULT WINAPI core_input_view4_add_PrimaryViewShowing(ICoreInputView4 *iface,
                                                               ITypedEventHandler_CoreInputView_CoreInputViewShowingEventArgs *handler,
                                                               EventRegistrationToken *token)
 {
     FIXME("iface %p, handler %p, token %p stub!\n", iface, handler, token);
-    return E_NOTIMPL;
+    return primary_view_event_add(handler, token);
 }
 
 static HRESULT WINAPI core_input_view4_remove_PrimaryViewShowing(ICoreInputView4 *iface,
                                                                  EventRegistrationToken token)
 {
     FIXME("iface %p, token %I64x stub!\n", iface, token.value);
-    return E_NOTIMPL;
+    return S_OK;
 }
 
 static HRESULT WINAPI core_input_view4_add_PrimaryViewHiding(ICoreInputView4 *iface,
@@ -307,14 +321,14 @@ static HRESULT WINAPI core_input_view4_add_PrimaryViewHiding(ICoreInputView4 *if
                                                              EventRegistrationToken *token)
 {
     FIXME("iface %p, handler %p, token %p stub!\n", iface, handler, token);
-    return S_OK;
+    return primary_view_event_add(handler, token);
 }
 
 static HRESULT WINAPI core_input_view4_remove_PrimaryViewHiding(ICoreInputView4 *iface,
                                                                 EventRegistrationToken token)
 {
     FIXME("iface %p, token %I64x stub!\n", iface, token.value);
-    return E_NOTIMPL;
+    return S_OK;
 }
 
 static const struct ICoreInputView4Vtbl core_input_view4_vtbl =

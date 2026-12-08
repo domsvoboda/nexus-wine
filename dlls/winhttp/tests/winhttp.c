@@ -2413,7 +2413,7 @@ static void test_timeouts(void)
     size  = sizeof(value);
     ret = WinHttpQueryOption(ses, WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, &value, &size);
     ok(ret, "%lu\n", GetLastError());
-    todo_wine ok(value == 48879, "got %lu\n", value);
+    ok(value == 48879, "got %lu\n", value);
 
     SetLastError(0xdeadbeef);
     value = 48880;
@@ -2430,6 +2430,48 @@ static void test_timeouts(void)
     WinHttpCloseHandle(req);
     WinHttpCloseHandle(con);
     WinHttpCloseHandle(ses);
+}
+
+static void test_finite_header_timeout(void)
+{
+    static const struct { DWORD read, requested, expected; BOOL header_first; } tests[] =
+    {
+        {4000, 500, 4000, FALSE}, {500, 4000, 4000, FALSE},
+        {500, 500, 500, FALSE}, {4000, 500, 30000, TRUE},
+    };
+    HINTERNET session, connect, request;
+    DWORD i, size, value;
+    BOOL ret;
+
+    session = WinHttpOpen(L"winetest", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, WINHTTP_FLAG_ASYNC);
+    ok(!!session, "WinHttpOpen failed: %lu\n", GetLastError());
+    connect = WinHttpConnect(session, L"localhost", 1, 0);
+    ok(!!connect, "WinHttpConnect failed: %lu\n", GetLastError());
+    for (i = 0; i < ARRAY_SIZE(tests); ++i)
+    {
+        request = WinHttpOpenRequest(connect, L"POST", L"/", NULL, NULL, NULL, 0);
+        ok(!!request, "WinHttpOpenRequest failed: %lu\n", GetLastError());
+        if (!tests[i].header_first)
+        {
+            ret = WinHttpSetTimeouts(request, 4000, 4000, 4000, tests[i].read);
+            ok(ret, "WinHttpSetTimeouts failed: %lu\n", GetLastError());
+        }
+        value = tests[i].requested;
+        ret = WinHttpSetOption(request, WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, &value, sizeof(value));
+        ok(ret, "WinHttpSetOption failed: %lu\n", GetLastError());
+        if (tests[i].header_first)
+        {
+            ret = WinHttpSetTimeouts(request, 4000, 4000, 4000, tests[i].read);
+            ok(ret, "WinHttpSetTimeouts failed: %lu\n", GetLastError());
+        }
+        size = sizeof(value);
+        ret = WinHttpQueryOption(request, WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT, &value, &size);
+        ok(ret, "WinHttpQueryOption failed: %lu\n", GetLastError());
+        ok(value == tests[i].expected, "case %lu: expected %lu, got %lu\n", i, tests[i].expected, value);
+        WinHttpCloseHandle(request);
+    }
+    WinHttpCloseHandle(connect);
+    WinHttpCloseHandle(session);
 }
 
 static void test_resolve_timeout(void)
@@ -6994,6 +7036,7 @@ START_TEST (winhttp)
     test_set_default_proxy_config();
     test_empty_headers_param();
     test_timeouts();
+    test_finite_header_timeout();
     test_resolve_timeout();
     test_credentials();
     test_IWinHttpRequest_Invoke();
