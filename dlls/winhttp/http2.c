@@ -728,7 +728,9 @@ DWORD http2_write_data( struct netconn *connection, const void *buffer, DWORD le
     struct http2_connection *h2 = connection->http2_state;
     DWORD ret;
     *written = 0;
-    if (!h2 || h2->ended || length > h2->upload_total - h2->upload_read) return ERROR_WINHTTP_INCORRECT_HANDLE_STATE;
+    if (!h2) return ERROR_WINHTTP_INCORRECT_HANDLE_STATE;
+    if (!length) return h2->error;
+    if (h2->ended || length > h2->upload_total - h2->upload_read) return ERROR_WINHTTP_INCORRECT_HANDLE_STATE;
     h2->upload = buffer; h2->upload_len = length; h2->upload_pos = 0;
     if (p_session_resume_data( h2->session, h2->stream )) return ERROR_WINHTTP_INCORRECT_HANDLE_STATE;
     ret = flush_frames( h2 );
