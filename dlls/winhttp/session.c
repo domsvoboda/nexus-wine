@@ -44,6 +44,13 @@ WINE_DEFAULT_DEBUG_CHANNEL(winhttp);
 #define DEFAULT_RECEIVE_TIMEOUT             30000
 #define DEFAULT_RECEIVE_RESPONSE_TIMEOUT    ~0u
 
+static int receive_response_timeout( int timeout, int receive_timeout )
+{
+    /* A finite positive header deadline is bounded by the current receive
+     * timeout when set, not when read or when receiving the response. */
+    return timeout > 0 && timeout < receive_timeout ? receive_timeout : timeout;
+}
+
 void send_callback( struct object_header *hdr, DWORD status, void *info, DWORD buflen )
 {
     if (hdr->callback && (hdr->notify_mask & status))
@@ -237,7 +244,7 @@ static BOOL session_set_option( struct object_header *hdr, DWORD option, void *b
         return TRUE;
 
     case WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT:
-        session->receive_response_timeout = *(DWORD *)buffer;
+        session->receive_response_timeout = receive_response_timeout( *(DWORD *)buffer, session->receive_timeout );
         return TRUE;
 
     case WINHTTP_OPTION_IPV6_FAST_FALLBACK:
@@ -357,7 +364,7 @@ HINTERNET WINAPI WinHttpOpen( LPCWSTR agent, DWORD access, LPCWSTR proxy, LPCWST
     session->receive_response_timeout = DEFAULT_RECEIVE_RESPONSE_TIMEOUT;
     session->websocket_receive_buffer_size = 32768;
     session->websocket_send_buffer_size = 32768;
-    session->http_protocols = WINHTTP_PROTOCOL_FLAG_HTTP2;
+    session->http_protocols = 0;
     list_init( &session->cookie_cache );
     InitializeCriticalSectionEx( &session->cs, 0, RTL_CRITICAL_SECTION_FLAG_FORCE_DEBUG_INFO );
     session->cs.DebugInfo->Spare[0] = (DWORD_PTR)(__FILE__ ": session.cs");
@@ -1129,7 +1136,7 @@ static BOOL request_set_option( struct object_header *hdr, DWORD option, void *b
         return TRUE;
 
     case WINHTTP_OPTION_RECEIVE_RESPONSE_TIMEOUT:
-        request->receive_response_timeout = *(DWORD *)buffer;
+        request->receive_response_timeout = receive_response_timeout( *(DWORD *)buffer, request->receive_timeout );
         return TRUE;
 
     case WINHTTP_OPTION_IPV6_FAST_FALLBACK:
