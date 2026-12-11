@@ -353,8 +353,88 @@ DEFINE_IINSPECTABLE_OUTER( gamepad2, IGamepad2, struct gamepad, IGameController_
 
 static HRESULT WINAPI gamepad2_GetButtonLabel( IGamepad2 *iface, GamepadButtons button, GameControllerButtonLabel *value )
 {
-    FIXME( "iface %p, button %#x, value %p stub!\n", iface, button, value );
+    struct gamepad *impl = impl_from_IGamepad2( iface );
+    WineGameControllerType type;
+    UINT16 vid;
+    HRESULT hr;
+
+    TRACE( "iface %p, button %#x, value %p.\n", iface, button, value );
+
     *value = GameControllerButtonLabel_None;
+    if (!impl->wine_provider) return S_OK;
+
+    /* Label lookup is informational: never turn a provider failure into an
+     * error the caller has to handle. */
+    if (FAILED(hr = IWineGameControllerProvider_get_Type( impl->wine_provider, &type )))
+    {
+        WARN( "get_Type failed, hr %#lx\n", hr );
+        return S_OK;
+    }
+    if (FAILED(hr = IGameControllerProvider_get_HardwareVendorId( impl->provider, &vid )))
+    {
+        WARN( "get_HardwareVendorId failed, hr %#lx\n", hr );
+        return S_OK;
+    }
+
+    /* Only XInput-format gamepads have a stable semantic button order. Other
+     * controller types keep the unlabeled default. */
+    if (type != WineGameControllerType_Gamepad)
+    {
+        TRACE( "no labels for controller type %d\n", type );
+        return S_OK;
+    }
+
+    /* XInput pads report the Xbox button layout. Sony controllers are exposed
+     * with the same layout but use their own face button names. */
+    if (vid == 0x054c)
+    {
+        switch (button)
+        {
+        case GamepadButtons_A: *value = GameControllerButtonLabel_Cross; break;
+        case GamepadButtons_B: *value = GameControllerButtonLabel_Circle; break;
+        case GamepadButtons_X: *value = GameControllerButtonLabel_Square; break;
+        case GamepadButtons_Y: *value = GameControllerButtonLabel_Triangle; break;
+        case GamepadButtons_Menu: *value = GameControllerButtonLabel_Options; break;
+        case GamepadButtons_View: *value = GameControllerButtonLabel_Share; break;
+        case GamepadButtons_DPadUp: *value = GameControllerButtonLabel_Up; break;
+        case GamepadButtons_DPadDown: *value = GameControllerButtonLabel_Down; break;
+        case GamepadButtons_DPadLeft: *value = GameControllerButtonLabel_Left; break;
+        case GamepadButtons_DPadRight: *value = GameControllerButtonLabel_Right; break;
+        case GamepadButtons_LeftShoulder: *value = GameControllerButtonLabel_LeftBumper; break;
+        case GamepadButtons_RightShoulder: *value = GameControllerButtonLabel_RightBumper; break;
+        case GamepadButtons_LeftThumbstick: *value = GameControllerButtonLabel_LeftStickButton; break;
+        case GamepadButtons_RightThumbstick: *value = GameControllerButtonLabel_RightStickButton; break;
+        case GamepadButtons_Paddle1: *value = GameControllerButtonLabel_Paddle1; break;
+        case GamepadButtons_Paddle2: *value = GameControllerButtonLabel_Paddle2; break;
+        case GamepadButtons_Paddle3: *value = GameControllerButtonLabel_Paddle3; break;
+        case GamepadButtons_Paddle4: *value = GameControllerButtonLabel_Paddle4; break;
+        default: break;
+        }
+    }
+    else switch (button)
+    {
+    case GamepadButtons_A: *value = GameControllerButtonLabel_XboxA; break;
+    case GamepadButtons_B: *value = GameControllerButtonLabel_XboxB; break;
+    case GamepadButtons_X: *value = GameControllerButtonLabel_XboxX; break;
+    case GamepadButtons_Y: *value = GameControllerButtonLabel_XboxY; break;
+    case GamepadButtons_Menu: *value = GameControllerButtonLabel_XboxMenu; break;
+    case GamepadButtons_View: *value = GameControllerButtonLabel_XboxView; break;
+    case GamepadButtons_DPadUp: *value = GameControllerButtonLabel_XboxUp; break;
+    case GamepadButtons_DPadDown: *value = GameControllerButtonLabel_XboxDown; break;
+    case GamepadButtons_DPadLeft: *value = GameControllerButtonLabel_XboxLeft; break;
+    case GamepadButtons_DPadRight: *value = GameControllerButtonLabel_XboxRight; break;
+    case GamepadButtons_LeftShoulder: *value = GameControllerButtonLabel_XboxLeftBumper; break;
+    case GamepadButtons_RightShoulder: *value = GameControllerButtonLabel_XboxRightBumper; break;
+    case GamepadButtons_LeftThumbstick: *value = GameControllerButtonLabel_XboxLeftStickButton; break;
+    case GamepadButtons_RightThumbstick: *value = GameControllerButtonLabel_XboxRightStickButton; break;
+    case GamepadButtons_Paddle1: *value = GameControllerButtonLabel_XboxPaddle1; break;
+    case GamepadButtons_Paddle2: *value = GameControllerButtonLabel_XboxPaddle2; break;
+    case GamepadButtons_Paddle3: *value = GameControllerButtonLabel_XboxPaddle3; break;
+    case GamepadButtons_Paddle4: *value = GameControllerButtonLabel_XboxPaddle4; break;
+    default: break;
+    }
+
+    TRACE( "button %#x -> label %d\n", button, *value );
     return S_OK;
 }
 
