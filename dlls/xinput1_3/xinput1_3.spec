@@ -7,3 +7,5 @@
 7 stdcall XInputGetBatteryInformation(long long ptr)
 8 stdcall XInputGetKeystroke(long long ptr)
 100 stdcall XInputGetStateEx(long ptr)
+@ stdcall -private __wine_xinput_get_reading_for_path(wstr ptr ptr ptr)
+@ stdcall -private __wine_xinput_set_state_for_path(wstr ptr)
