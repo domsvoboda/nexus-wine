@@ -119,7 +119,8 @@ static struct input_history
     unsigned int head, count;
     ULONGLONG discarded;
 } histories[XUSER_MAX_COUNT];
-static ULONGLONG report_serial;
+static ULONGLONG report_serial = 1; /* zero selects the current report */
+static HANDLE report_event;
 
 static struct input_report *report_at(struct input_history *history, unsigned int offset)
 {
@@ -148,6 +149,7 @@ static void record_report(UINT index)
         memset(&report->state.Gamepad, 0, sizeof(report->state.Gamepad));
     report->time = now;
     report->serial = ++report_serial;
+    if (report_event) SetEvent(report_event);
 }
 #endif
 
@@ -934,6 +936,20 @@ DWORD WINAPI DECLSPEC_HOTPATCH XInputSetState(DWORD index, XINPUT_VIBRATION *vib
 }
 
 #if XINPUT_VER == 3
+/* Never enter GameInput or call application code on the HID thread. The
+ * borrowed handle is detached under the same lock before it is closed. */
+ULONGLONG WINAPI __wine_xinput_watch_reports(HANDLE event)
+{
+    ULONGLONG serial;
+
+    if (event) start_update_thread();
+    AcquireSRWLockExclusive(&state_lock);
+    report_event = event;
+    serial = report_serial;
+    ReleaseSRWLockExclusive(&state_lock);
+    return serial;
+}
+
 static int find_controller_by_path(const WCHAR *path)
 {
     int i;
@@ -981,18 +997,19 @@ DWORD WINAPI __wine_xinput_get_report_for_path(const WCHAR *path, XINPUT_STATE *
             *serial = history->discarded;
             status = *serial ? ERROR_INVALID_DATA : ERROR_NO_MORE_ITEMS;
         }
-        else if (!previous && *serial && *serial < history->discarded) status = ERROR_INVALID_DATA;
         else if (!previous && lo == history->count) status = ERROR_NO_MORE_ITEMS;
         else
         {
             const struct input_report *report = report_at(history, previous ? lo - 1 : lo);
+            /* A callback can resume at the oldest retained report and flag
+             * the gap. Synchronous readers return REFERENCE_READING_TOO_OLD. */
+            status = !previous && *serial && *serial < history->discarded ? ERROR_MORE_DATA : ERROR_SUCCESS;
             *state = report->state;
             *time = report->time;
             *serial = report->serial;
-            status = ERROR_SUCCESS;
         }
         ReleaseSRWLockShared(&state_lock);
-        if (!status && WaitForSingleObject(steam_overlay_event, 0) == WAIT_OBJECT_0)
+        if ((!status || status == ERROR_MORE_DATA) && WaitForSingleObject(steam_overlay_event, 0) == WAIT_OBJECT_0)
             memset(&state->Gamepad, 0, sizeof(state->Gamepad));
     }
     LeaveCriticalSection(&xinput_cs);
