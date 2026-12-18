@@ -103,6 +103,55 @@ static HANDLE key_changed_event;
 
 static SRWLOCK state_lock = SRWLOCK_INIT;
 static XINPUT_STATE current_state[XUSER_MAX_COUNT];
+#if XINPUT_VER == 3
+/* Record reports on the HID thread so a press and release between two game
+ * frames remain separately observable. state_lock orders all controllers. */
+struct input_report
+{
+    XINPUT_STATE state;
+    LARGE_INTEGER time;
+    ULONGLONG serial;
+};
+
+static struct input_history
+{
+    struct input_report reports[4096];
+    unsigned int head, count;
+    ULONGLONG discarded;
+} histories[XUSER_MAX_COUNT];
+static ULONGLONG report_serial = 1; /* zero selects the current report */
+static HANDLE report_event;
+
+static struct input_report *report_at(struct input_history *history, unsigned int offset)
+{
+    return &history->reports[(history->head + offset) % ARRAY_SIZE(history->reports)];
+}
+
+static void record_report(UINT index)
+{
+    struct input_history *history = &histories[index];
+    static LARGE_INTEGER frequency;
+    struct input_report *report;
+    LARGE_INTEGER now;
+
+    if (!frequency.QuadPart) QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&now);
+    while (history->count && (history->count == ARRAY_SIZE(history->reports) ||
+           now.QuadPart - report_at(history, 0)->time.QuadPart > frequency.QuadPart / 2))
+    {
+        history->discarded = report_at(history, 0)->serial;
+        history->head = (history->head + 1) % ARRAY_SIZE(history->reports);
+        --history->count;
+    }
+    report = report_at(history, history->count++);
+    report->state = current_state[index];
+    if (steam_overlay_event && WaitForSingleObject(steam_overlay_event, 0) == WAIT_OBJECT_0)
+        memset(&report->state.Gamepad, 0, sizeof(report->state.Gamepad));
+    report->time = now;
+    report->serial = ++report_serial;
+    if (report_event) SetEvent(report_event);
+}
+#endif
 
 static void set_current_state(UINT index, const XINPUT_STATE *state)
 {
@@ -113,6 +162,14 @@ static void set_current_state(UINT index, const XINPUT_STATE *state)
         memcpy(current_state + index, state, sizeof(*state));
         if (!++current_state[index].dwPacketNumber) ++current_state[index].dwPacketNumber;
     }
+#if XINPUT_VER == 3
+    if (state) record_report(index);
+    else
+    {
+        histories[index].count = histories[index].head = 0;
+        histories[index].discarded = 0;
+    }
+#endif
     ReleaseSRWLockExclusive(&state_lock);
 }
 
@@ -877,6 +934,99 @@ DWORD WINAPI DECLSPEC_HOTPATCH XInputSetState(DWORD index, XINPUT_VIBRATION *vib
 
     return ret;
 }
+
+#if XINPUT_VER == 3
+/* Never enter GameInput or call application code on the HID thread. The
+ * borrowed handle is detached under the same lock before it is closed. */
+ULONGLONG WINAPI __wine_xinput_watch_reports(HANDLE event)
+{
+    ULONGLONG serial;
+
+    if (event) start_update_thread();
+    AcquireSRWLockExclusive(&state_lock);
+    report_event = event;
+    serial = report_serial;
+    ReleaseSRWLockExclusive(&state_lock);
+    return serial;
+}
+
+static int find_controller_by_path(const WCHAR *path)
+{
+    int i;
+
+    for (i = 0; i < XUSER_MAX_COUNT; ++i)
+        if (controllers[i].device && !wcsicmp(controllers[i].device_path, path)) return i;
+    return -1;
+}
+
+/* GameInput devices are identified by their interface path, not by a slot that
+ * can be reassigned to another controller between two XInput calls. */
+DWORD WINAPI __wine_xinput_get_report_for_path(const WCHAR *path, XINPUT_STATE *state, LARGE_INTEGER *time,
+                                              ULONGLONG *serial, BOOL previous)
+{
+    DWORD status = ERROR_DEVICE_NOT_CONNECTED;
+    int i;
+
+    start_update_thread();
+    EnterCriticalSection(&xinput_cs);
+    if ((i = find_controller_by_path(path)) < 0)
+    {
+        update_controller_list();
+        i = find_controller_by_path(path);
+    }
+    if (i >= 0)
+    {
+        struct input_history *history = &histories[i];
+        unsigned int lo = 0, hi;
+
+        AcquireSRWLockShared(&state_lock);
+        hi = history->count;
+        /* Zero selects the current report. For previous, step back from
+         * lower_bound; for next, take upper_bound. Neither consumes reports. */
+        if (!*serial && hi) lo = hi - 1;
+        else while (lo < hi)
+        {
+            unsigned int mid = lo + (hi - lo) / 2;
+            ULONGLONG id = report_at(history, mid)->serial;
+            if (id < *serial || (!previous && id == *serial)) lo = mid + 1;
+            else hi = mid;
+        }
+        if (previous && !lo)
+        {
+            /* A different pad may still have a more recent predecessor. */
+            *serial = history->discarded;
+            status = *serial ? ERROR_INVALID_DATA : ERROR_NO_MORE_ITEMS;
+        }
+        else if (!previous && lo == history->count) status = ERROR_NO_MORE_ITEMS;
+        else
+        {
+            const struct input_report *report = report_at(history, previous ? lo - 1 : lo);
+            /* A callback can resume at the oldest retained report and flag
+             * the gap. Synchronous readers return REFERENCE_READING_TOO_OLD. */
+            status = !previous && *serial && *serial < history->discarded ? ERROR_MORE_DATA : ERROR_SUCCESS;
+            *state = report->state;
+            *time = report->time;
+            *serial = report->serial;
+        }
+        ReleaseSRWLockShared(&state_lock);
+        if ((!status || status == ERROR_MORE_DATA) && WaitForSingleObject(steam_overlay_event, 0) == WAIT_OBJECT_0)
+            memset(&state->Gamepad, 0, sizeof(state->Gamepad));
+    }
+    LeaveCriticalSection(&xinput_cs);
+    return status;
+}
+
+void WINAPI __wine_xinput_set_state_for_path(const WCHAR *path, XINPUT_VIBRATION *vibration)
+{
+    int i;
+
+    start_update_thread();
+    EnterCriticalSection(&xinput_cs);
+    if ((i = find_controller_by_path(path)) >= 0 && WaitForSingleObject(steam_overlay_event, 0) != WAIT_OBJECT_0)
+        HID_set_state(&controllers[i], vibration);
+    LeaveCriticalSection(&xinput_cs);
+}
+#endif
 
 /* Some versions of SteamOverlayRenderer hot-patch XInputGetStateEx() and call
  * XInputGetState() in the hook, so we need a wrapper. */

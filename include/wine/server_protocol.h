@@ -2065,9 +2065,12 @@ struct recv_socket_reply
     obj_handle_t wait;
     unsigned int options;
     int          nonblocking;
-    char __pad_20[4];
+    unsigned int ctrlrecv_options;
 };
 
+#define SERVER_SOCKET_RECV_TOS       0x00000001
+#define SERVER_SOCKET_RECV_TCLASS    0x00000002
+#define SERVER_SOCKET_RECV_ECN       0x00000004
 
 
 struct send_socket_request
@@ -7218,6 +7221,6 @@ union generic_reply
     struct fsync_free_shm_idx_reply fsync_free_shm_idx_reply;
 };
 
-#define SERVER_PROTOCOL_VERSION 931
+#define SERVER_PROTOCOL_VERSION 932
 
 #endif /* __WINE_WINE_SERVER_PROTOCOL_H */
