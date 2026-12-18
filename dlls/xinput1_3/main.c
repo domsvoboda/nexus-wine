@@ -945,8 +945,8 @@ static int find_controller_by_path(const WCHAR *path)
 
 /* GameInput devices are identified by their interface path, not by a slot that
  * can be reassigned to another controller between two XInput calls. */
-DWORD WINAPI __wine_xinput_get_reading_for_path(const WCHAR *path, XINPUT_STATE *state, LARGE_INTEGER *time,
-                                               ULONGLONG *serial)
+DWORD WINAPI __wine_xinput_get_report_for_path(const WCHAR *path, XINPUT_STATE *state, LARGE_INTEGER *time,
+                                              ULONGLONG *serial, BOOL previous)
 {
     DWORD status = ERROR_DEVICE_NOT_CONNECTED;
     int i;
@@ -965,20 +965,27 @@ DWORD WINAPI __wine_xinput_get_reading_for_path(const WCHAR *path, XINPUT_STATE 
 
         AcquireSRWLockShared(&state_lock);
         hi = history->count;
-        /* Zero selects the current report. Otherwise find the first report
-         * strictly after the caller's cursor, without consuming it. */
+        /* Zero selects the current report. For previous, step back from
+         * lower_bound; for next, take upper_bound. Neither consumes reports. */
         if (!*serial && hi) lo = hi - 1;
         else while (lo < hi)
         {
             unsigned int mid = lo + (hi - lo) / 2;
-            if (report_at(history, mid)->serial <= *serial) lo = mid + 1;
+            ULONGLONG id = report_at(history, mid)->serial;
+            if (id < *serial || (!previous && id == *serial)) lo = mid + 1;
             else hi = mid;
         }
-        if (*serial && *serial < history->discarded) status = ERROR_INVALID_DATA;
-        else if (lo == history->count) status = ERROR_NO_MORE_ITEMS;
+        if (previous && !lo)
+        {
+            /* A different pad may still have a more recent predecessor. */
+            *serial = history->discarded;
+            status = *serial ? ERROR_INVALID_DATA : ERROR_NO_MORE_ITEMS;
+        }
+        else if (!previous && *serial && *serial < history->discarded) status = ERROR_INVALID_DATA;
+        else if (!previous && lo == history->count) status = ERROR_NO_MORE_ITEMS;
         else
         {
-            const struct input_report *report = report_at(history, lo);
+            const struct input_report *report = report_at(history, previous ? lo - 1 : lo);
             *state = report->state;
             *time = report->time;
             *serial = report->serial;

@@ -51,7 +51,7 @@ static CRITICAL_SECTION_DEBUG game_input_cs_debug =
 };
 static CRITICAL_SECTION game_input_cs = { &game_input_cs_debug, -1, 0, 0, 0, 0 };
 static struct game_input *game_input;
-static DWORD (WINAPI *xinput_get_reading)( const WCHAR *, XINPUT_STATE *, LARGE_INTEGER *, ULONGLONG * );
+static DWORD (WINAPI *xinput_get_reading)( const WCHAR *, XINPUT_STATE *, LARGE_INTEGER *, ULONGLONG *, BOOL );
 static void (WINAPI *xinput_set_state)( const WCHAR *, XINPUT_VIBRATION * );
 static LARGE_INTEGER counter_frequency;
 
@@ -61,7 +61,7 @@ static BOOL WINAPI init_xinput( INIT_ONCE *once, void *param, void **context )
     HMODULE self;
 
     if (!module) return FALSE;
-    if (!(xinput_get_reading = (void *)GetProcAddress( module, "__wine_xinput_get_reading_for_path" )) ||
+    if (!(xinput_get_reading = (void *)GetProcAddress( module, "__wine_xinput_get_report_for_path" )) ||
         !(xinput_set_state = (void *)GetProcAddress( module, "__wine_xinput_set_state_for_path" )) ||
         /* Wine's DevQuery may still dispatch an already queued notification after close. */
         !GetModuleHandleExW( GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
@@ -679,12 +679,12 @@ static uint64_t WINAPI game_input_v0_GetCurrentTimestamp( IGameInput_v0 *iface )
 }
 
 static HRESULT get_gamepad_reading( IGameInput_v0 *iface, GameInputKind input_kind, IGameInputDevice_v0 *device_iface,
-                                    ULONGLONG after, IGameInputReading_v0 **reading )
+                                    ULONGLONG cursor, bool previous, IGameInputReading_v0 **reading )
 {
     struct game_input *impl = impl_from_v0_IGameInput( iface );
     struct device *device, *found = NULL, *storage[XUSER_MAX_COUNT], **devices = storage;
     LARGE_INTEGER sample_time, selected_time = {0};
-    ULONGLONG serial, selected = 0;
+    ULONGLONG serial, selected = 0, discarded = 0;
     XINPUT_STATE sample, selected_state;
     struct gamepad_reading *result;
     size_t i = 0, count = 0;
@@ -715,8 +715,8 @@ static HRESULT get_gamepad_reading( IGameInput_v0 *iface, GameInputKind input_ki
     for (i = 0; i < count; ++i)
     {
         device = devices[i];
-        serial = after;
-        status = xinput_get_reading( device->path, &sample, &sample_time, &serial );
+        serial = cursor;
+        status = xinput_get_reading( device->path, &sample, &sample_time, &serial, previous );
         if (status == ERROR_DEVICE_NOT_CONNECTED ||
             !(game_input_device_v0_GetDeviceStatus( &device->IGameInputDevice_v0_iface ) & GameInputDeviceConnected))
         {
@@ -725,10 +725,15 @@ static HRESULT get_gamepad_reading( IGameInput_v0 *iface, GameInputKind input_ki
         }
         if (status == ERROR_INVALID_DATA)
         {
+            if (previous && serial < cursor)
+            {
+                if (serial > discarded) discarded = serial;
+                continue;
+            }
             hr = GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
             goto done;
         }
-        if (!status && (!found || (after ? serial < selected : serial > selected)))
+        if (!status && (!found || (cursor && !previous ? serial < selected : serial > selected)))
         {
             found = device;
             selected = serial;
@@ -737,6 +742,11 @@ static HRESULT get_gamepad_reading( IGameInput_v0 *iface, GameInputKind input_ki
         }
     }
 
+    if (discarded > selected)
+    {
+        hr = GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
+        goto done;
+    }
     if (!found) goto done;
     if (!(result = malloc( sizeof(*result) ))) hr = E_OUTOFMEMORY;
     else
@@ -760,23 +770,27 @@ done:
 static HRESULT WINAPI game_input_v0_GetCurrentReading( IGameInput_v0 *iface, GameInputKind input_kind,
                                                        IGameInputDevice_v0 *device_iface, IGameInputReading_v0 **reading )
 {
-    HRESULT hr = get_gamepad_reading( iface, input_kind, device_iface, 0, reading );
+    HRESULT hr = get_gamepad_reading( iface, input_kind, device_iface, 0, false, reading );
     TRACE( "kind %#x, hr %#lx.\n", input_kind, hr );
     return hr;
+}
+
+static HRESULT get_adjacent_reading( IGameInput_v0 *iface, IGameInputReading_v0 *reference, GameInputKind kind,
+                                     IGameInputDevice_v0 *device, bool previous, IGameInputReading_v0 **reading )
+{
+    if (!reading) return E_POINTER;
+    if (!reference || reference->lpVtbl != &reading_vtbl)
+    {
+        *reading = NULL;
+        return E_INVALIDARG;
+    }
+    return get_gamepad_reading( iface, kind, device, reading_from_iface( reference )->serial, previous, reading );
 }
 
 static HRESULT WINAPI game_input_v0_GetNextReading( IGameInput_v0 *iface, IGameInputReading_v0 *reference_reading, GameInputKind input_kind,
                                                     IGameInputDevice_v0 *device_iface, IGameInputReading_v0 **reading )
 {
-    HRESULT hr;
-
-    if (!reading) return E_POINTER;
-    if (!reference_reading || reference_reading->lpVtbl != &reading_vtbl)
-    {
-        *reading = NULL;
-        hr = E_INVALIDARG;
-    }
-    else hr = get_gamepad_reading( iface, input_kind, device_iface, reading_from_iface( reference_reading )->serial, reading );
+    HRESULT hr = get_adjacent_reading( iface, reference_reading, input_kind, device_iface, false, reading );
     TRACE( "kind %#x, hr %#lx.\n", input_kind, hr );
     return hr;
 }
@@ -785,9 +799,9 @@ static HRESULT WINAPI game_input_v0_GetPreviousReading( IGameInput_v0 *iface, IG
                                                         GameInputKind input_kind, IGameInputDevice_v0 *device,
                                                         IGameInputReading_v0 **reading )
 {
-    FIXME( "impl %p, reference_reading %p, input_kind %#x, device %p, reading %p stub!\n",
-           impl_from_v0_IGameInput( iface ), reference_reading, input_kind, device, reading );
-    return E_NOTIMPL;
+    HRESULT hr = get_adjacent_reading( iface, reference_reading, input_kind, device, true, reading );
+    TRACE( "kind %#x, hr %#lx.\n", input_kind, hr );
+    return hr;
 }
 
 static HRESULT WINAPI game_input_v0_GetTemporalReading( IGameInput_v0 *iface, uint64_t timestamp, IGameInputDevice_v0 *device, IGameInputReading_v0 **reading )
