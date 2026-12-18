@@ -68,6 +68,15 @@ HRESULT WINAPI DevCreateObjectQuery( DEV_OBJECT_TYPE type, ULONG flags, ULONG pr
     return E_NOTIMPL;
 }
 void WINAPI DevCloseObjectQuery( HDEVQUERY query ) { (void)query; }
+HRESULT WINAPI DevGetObjectProperties( DEV_OBJECT_TYPE type, const WCHAR *id, ULONG flags, ULONG props_len,
+                                       const DEVPROPCOMPKEY *props, ULONG *buf_len, const DEVPROPERTY **buf )
+{
+    (void)type; (void)id; (void)flags; (void)props_len; (void)props;
+    *buf_len = 0;
+    *buf = NULL;
+    return E_NOTIMPL;
+}
+void WINAPI DevFreeObjectProperties( ULONG len, const DEVPROPERTY *props ) { (void)len; (void)props; }
 
 /* ------------------------------------------------------------------------- */
 /* Include the current production implementation verbatim.                    */
@@ -121,6 +130,10 @@ static struct game_input *fixture_game_input( void )
         free( impl );
         return NULL;
     }
+    /* The synthetic object bypasses GameInputCreate and its XInput setup. */
+    QueryPerformanceFrequency( &counter_frequency );
+    InitializeCriticalSection( &impl->dispatch_cs );
+    InitializeConditionVariable( &impl->completed );
     fixture_device->IGameInputDevice_v0_iface.lpVtbl = &game_input_device_v0_vtbl;
     fixture_device->refcount = 1;
     fixture_device->status = GameInputDeviceConnected;
