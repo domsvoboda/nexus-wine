@@ -1176,6 +1176,10 @@ static HRESULT WINAPI client_SetClientProperties(IAudioClient3 *iface,
     if (legacy_prop->bIsOffload)
         return AUDCLNT_E_ENDPOINT_OFFLOAD_NOT_CAPABLE;
 
+    sessions_lock();
+    This->category = legacy_prop->eCategory;
+    sessions_unlock();
+
     return S_OK;
 }
 

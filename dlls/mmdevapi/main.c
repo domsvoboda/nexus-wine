@@ -313,6 +313,11 @@ static IClassFactoryImpl MMDEVAPI_CF[] = {
 static INIT_ONCE init_once = INIT_ONCE_STATIC_INIT;
 static HANDLE notify_thread_handle;
 
+void init_audio_driver(void)
+{
+    InitOnceExecuteOnce(&init_once, init_driver, NULL, NULL);
+}
+
 HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv)
 {
     unsigned int i = 0;
