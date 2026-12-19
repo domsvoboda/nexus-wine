@@ -199,16 +199,17 @@ static HRESULT WINAPI wine_provider_get_NonRoamableId( IWineGameControllerProvid
         return WindowsCreateString( buffer, len, value );
     }
 
-    /* Physical XInput identity, adapted from volcmen's provider helper.
-     * Leave generic HID devices and the Steam Input protocol unchanged. */
     if (wcsnicmp( impl->device_path, L"\\\\?\\HID#", 8 )) return E_NOTIMPL;
     separator = wcschr( impl->device_path + 8, '#' );
-    if (!separator || separator - (impl->device_path + 8) < 6 || !separator[1] ||
-        wcsnicmp( separator - 6, L"&XI_", 4 ) || separator[-2] < '0' || separator[-2] > '9' ||
-        separator[-1] < '0' || separator[-1] > '9' || separator[1] == '#') return E_NOTIMPL;
-
+    if (!separator || separator == impl->device_path + 8 || !separator[1] || separator[1] == '#') return E_NOTIMPL;
     instance = separator + 1;
-    len = swprintf( buffer, ARRAY_SIZE(buffer), L"{wgi/nrid/:wine-%04X&%04X&%ls}", vid, pid, instance );
+    /* Preserve the physical XInput ID format, adapted from volcmen's helper. */
+    if (separator - (impl->device_path + 8) >= 6 && !wcsnicmp( separator - 6, L"&XI_", 4 ) &&
+        separator[-2] >= '0' && separator[-2] <= '9' && separator[-1] >= '0' && separator[-1] <= '9')
+        len = swprintf( buffer, ARRAY_SIZE(buffer), L"{wgi/nrid/:wine-%04X&%04X&%ls}", vid, pid, instance );
+    else
+        /* Retain the interface and instance so identical HID models do not share an ID. */
+        len = swprintf( buffer, ARRAY_SIZE(buffer), L"{wgi/nrid/:wine-hid-%ls}", impl->device_path + 8 );
     if (len < 0 || len >= ARRAY_SIZE(buffer)) return E_BOUNDS;
     return WindowsCreateString( buffer, len, value );
 }
