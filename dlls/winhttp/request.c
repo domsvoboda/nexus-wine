@@ -1601,8 +1601,12 @@ BOOL WINAPI WinHttpQueryHeaders( HINTERNET hrequest, DWORD level, const WCHAR *n
         SetLastError( ERROR_WINHTTP_INCORRECT_HANDLE_TYPE );
         return FALSE;
     }
+    /* A parsed status code is already queryable from RESPONSE_RECEIVED,
+     * before WinHttpReceiveResponse publishes HEADERS_AVAILABLE. */
     if (request->state < REQUEST_RESPONSE_STATE_RESPONSE_RECEIVED && !(level & WINHTTP_QUERY_FLAG_REQUEST_HEADERS)
-            && ((level & ~QUERY_MODIFIER_MASK) != WINHTTP_QUERY_REQUEST_METHOD))
+            && ((level & ~QUERY_MODIFIER_MASK) != WINHTTP_QUERY_REQUEST_METHOD)
+            && !(request->state == REQUEST_RESPONSE_STATE_REPLY_RECEIVED && !request->read_reply_status
+                 && request->hdr.recursion_count && (level & ~QUERY_MODIFIER_MASK) == WINHTTP_QUERY_STATUS_CODE))
     {
         release_object( &request->hdr );
         SetLastError( ERROR_WINHTTP_INCORRECT_HANDLE_STATE );
