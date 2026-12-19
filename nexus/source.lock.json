@@ -64,7 +64,7 @@
     "dlls/winhttp/Makefile.in": "44ce72f547cf0d6f5174cfd53685b663a247ae98803c19af489e34c483fadf3a",
     "dlls/winhttp/http2.c": "3b996dcceee91e0e6115463660dfed17ec2894644eef39c4dc1efacf57d2d789",
     "dlls/winhttp/net.c": "1685c627aa5e6ae6cc98d6dfbe55d464e1352f76c584732b53f89a9b97dd144b",
-    "dlls/winhttp/request.c": "75ab076c1e13b213871f9161abe14d48c141e8b90d1aa0f17176b30b2e672367",
+    "dlls/winhttp/request.c": "8848dfdb60e5f2f2eeaf07270f21acc1150b2f149922759d40147d51ef570d39",
     "dlls/winhttp/session.c": "ebb1438d9c07709ff36e894b25eb8d1e5cf575161d244277ade75be9d79323ba",
     "dlls/winhttp/tests/winhttp.c": "6d93fed1871b9f00cf98aa3c47484daed9a9fb426a782710a933e28cb9a25e3e",
     "dlls/winhttp/winhttp_private.h": "e77fe4b0c204882946ed4cf048a4706883d70b2d784bda3ac8ec7a92b1a1066e",
