@@ -932,20 +932,19 @@ static int get_header_index( struct request *request, const WCHAR *field, int re
 static DWORD insert_header( struct request *request, struct header *header )
 {
     DWORD count = request->num_headers + 1;
-    struct header *hdrs;
+    struct header entry = *header, *hdrs;
 
-    if (request->headers)
+    if (!(entry.field = wcsdup( header->field ))) return ERROR_OUTOFMEMORY;
+    if (!(entry.value = wcsdup( header->value )) ||
+        !(hdrs = realloc( request->headers, sizeof(*hdrs) * count )))
     {
-        if ((hdrs = realloc( request->headers, sizeof(*header) * count )))
-            memset( &hdrs[count - 1], 0, sizeof(*header) );
+        free( entry.value );
+        free( entry.field );
+        return ERROR_OUTOFMEMORY;
     }
-    else hdrs = calloc( 1, sizeof(*header) );
-    if (!hdrs) return ERROR_OUTOFMEMORY;
 
     request->headers = hdrs;
-    request->headers[count - 1].field = wcsdup( header->field );
-    request->headers[count - 1].value = wcsdup( header->value );
-    request->headers[count - 1].is_request = header->is_request;
+    request->headers[count - 1] = entry;
     request->num_headers = count;
     return ERROR_SUCCESS;
 }

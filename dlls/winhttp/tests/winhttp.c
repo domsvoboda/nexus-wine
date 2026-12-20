@@ -361,6 +361,58 @@ static void test_WinHttpOpenRequest (void)
 
 }
 
+static void test_request_referer(void)
+{
+    static const WCHAR referer[] = L"https://example.invalid/referrer";
+    static const WCHAR * const invalid_values[] = { L"ref\rerer", L"ref\nerer" };
+    const WCHAR * const values[] = { NULL, referer };
+    HINTERNET session, connection, request;
+    WCHAR buffer[ARRAY_SIZE(referer)];
+    DWORD size, err;
+    unsigned int i;
+    BOOL ret;
+
+    session = WinHttpOpen( L"winetest", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, 0 );
+    ok( !!session, "WinHttpOpen failed: %lu\n", GetLastError() );
+    if (!session) return;
+
+    connection = WinHttpConnect( session, L"127.0.0.1", INTERNET_DEFAULT_HTTP_PORT, 0 );
+    ok( !!connection, "WinHttpConnect failed: %lu\n", GetLastError() );
+    if (connection)
+    {
+        for (i = 0; i < ARRAY_SIZE(values); ++i)
+        {
+            request = WinHttpOpenRequest( connection, NULL, NULL, NULL, values[i], NULL, 0 );
+            ok( !!request, "WinHttpOpenRequest failed for %s: %lu\n", debugstr_w(values[i]), GetLastError() );
+            if (!request) continue;
+
+            size = sizeof(buffer);
+            ret = WinHttpQueryHeaders( request, WINHTTP_QUERY_REFERER | WINHTTP_QUERY_FLAG_REQUEST_HEADERS,
+                                       NULL, buffer, &size, NULL );
+            if (values[i])
+            {
+                ok( ret, "WinHttpQueryHeaders failed: %lu\n", GetLastError() );
+                if (ret) ok( !wcscmp( buffer, referer ), "unexpected Referer %s\n", debugstr_w(buffer) );
+            }
+            else
+                ok( !ret && GetLastError() == ERROR_WINHTTP_HEADER_NOT_FOUND, "got %d, error %lu\n", ret, GetLastError() );
+
+            WinHttpCloseHandle( request );
+        }
+        for (i = 0; i < ARRAY_SIZE(invalid_values); ++i)
+        {
+            SetLastError( 0xdeadbeef );
+            request = WinHttpOpenRequest( connection, NULL, NULL, NULL, invalid_values[i], NULL, 0 );
+            err = GetLastError();
+            ok( !request && err == ERROR_INVALID_PARAMETER, "unexpected result for %s: %p, error %lu\n",
+                debugstr_w(invalid_values[i]), request, err );
+            if (request) WinHttpCloseHandle( request );
+        }
+        WinHttpCloseHandle( connection );
+    }
+    WinHttpCloseHandle( session );
+}
+
 static void test_empty_headers_param(void)
 {
     HINTERNET ses, con, req;
@@ -7022,6 +7074,7 @@ START_TEST (winhttp)
     pWinHttpWebSocketReceive = (void *)GetProcAddress(mod, "WinHttpWebSocketReceive");
     pWinHttpAddRequestHeadersEx = (void *)GetProcAddress(mod, "WinHttpAddRequestHeadersEx");
 
+    test_request_referer();
     test_WinHttpOpenRequest();
     test_WinHttpSendRequest();
     test_connect_error();
