@@ -1431,6 +1431,20 @@ HINTERNET WINAPI WinHttpOpenRequest( HINTERNET hconnect, const WCHAR *verb, cons
     if (!version || !version[0]) version = L"HTTP/1.1";
     if (!(request->version = wcsdup( version ))) goto end;
     if (!(add_accept_types_header( request, types ))) goto end;
+    if (referrer && *referrer)
+    {
+        DWORD err;
+        if (wcspbrk( referrer, L"\r\n" ))
+        {
+            SetLastError( ERROR_INVALID_PARAMETER );
+            goto end;
+        }
+        if ((err = process_header( request, L"Referer", referrer, WINHTTP_ADDREQ_FLAG_ADD_IF_NEW, TRUE )))
+        {
+            SetLastError( err );
+            goto end;
+        }
+    }
 
     if ((hrequest = alloc_handle( &request->hdr )))
     {
