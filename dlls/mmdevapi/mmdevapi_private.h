@@ -71,6 +71,7 @@ struct audio_client {
     IUnknown *marshal;
 
     EDataFlow dataflow;
+    AUDIO_STREAM_CATEGORY category;
     float *vols;
     UINT32 channel_count;
     stream_handle stream;
@@ -86,6 +87,8 @@ struct audio_client {
 
 extern HRESULT MMDevEnum_Create(REFIID riid, void **ppv);
 extern void MMDevEnum_Free(void);
+extern void init_audio_driver(void);
+extern BOOL is_render_category_muted(IMMDevice *device, AUDIO_STREAM_CATEGORY category);
 
 typedef struct _DriverFuncs {
     HMODULE module;

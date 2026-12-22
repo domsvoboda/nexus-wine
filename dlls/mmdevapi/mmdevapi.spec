@@ -23,6 +23,7 @@
 ##################
 # Wine extensions
 #
+@ stdcall -private __wine_create_render_audio_state_monitor(long long ptr)
 @ stdcall -private DriverProc(long long long long long)
 @ stdcall -private auxMessage(long long long long long)
 @ stdcall -private midMessage(long long long long long)

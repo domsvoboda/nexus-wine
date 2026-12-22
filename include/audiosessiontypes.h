@@ -61,6 +61,9 @@ typedef enum _AUDIO_STREAM_CATEGORY
     AudioCategory_Speech,
     AudioCategory_Movie,
     AudioCategory_Media,
+    AudioCategory_FarFieldSpeech,
+    AudioCategory_UniformSpeech,
+    AudioCategory_VoiceTyping,
 } AUDIO_STREAM_CATEGORY;
 
 #endif

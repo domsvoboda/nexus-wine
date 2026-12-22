@@ -764,6 +764,29 @@ HRESULT get_audio_session_wrapper(const GUID *guid, IMMDevice *device,
     return S_OK;
 }
 
+BOOL is_render_category_muted(IMMDevice *device, AUDIO_STREAM_CATEGORY category)
+{
+    struct audio_session *session;
+    struct audio_client *client;
+    BOOL muted = FALSE;
+
+    sessions_lock();
+    LIST_FOR_EACH_ENTRY(session, &sessions, struct audio_session, entry)
+    {
+        if (session->device != device) continue;
+        LIST_FOR_EACH_ENTRY(client, &session->clients, struct audio_client, entry)
+        {
+            if (client->dataflow != eRender || client->category != category) continue;
+            muted = session->mute;
+            if (!muted) goto done;
+            break;
+        }
+    }
+done:
+    sessions_unlock();
+    return muted;
+}
+
 HRESULT get_audio_sessions(IMMDevice *device, GUID **ret, int *ret_count)
 {
     struct audio_session *session;
