@@ -8,7 +8,7 @@
     "dlls/hid/hidp.c": "95ed1bc0e19be9123272741817714642458162aa048869f2d35f3953c5a4b2af",
     "dlls/hidclass.sys/pnp.c": "612e160d016fda2071f444a0b4e61e970acad065e1061bf7689f22ac215a7b1f",
     "nexus/tests/gameinput-callback.c": "a7879046a5bc1d6b6a2eee6aa224c48249b04f55c39d12289f2e8bf4f0dd7384",
-    "dlls/gameinput/gameinput.c": "79f240aeb6367358ecc60745cc58f830f5999480ee8e4807555fbe505de12b00",
+    "dlls/gameinput/gameinput.c": "729ed95976a94bfc18ff2f16fea02f6c970665cc30e87c691cec8ce98d8f6905",
     "loader/wine.inf.in": "b2f0aa3886ecf28fca3013689439beff557facdffebe6a7103927c0e57fb72bb",
     "dlls/windows.storage.applicationdata/Makefile.in": "1af557f8aff1e75bbab58a35050222f2b9ac670b393b4fcdcb55fdb7ed221442",
     "dlls/windows.storage.applicationdata/applicationdata.c": "d40619b5cb289d5d1387e8c6cef0f07f6e77f6a68ab7c8ea06e230c49239804e",
