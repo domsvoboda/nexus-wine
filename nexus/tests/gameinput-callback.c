@@ -250,6 +250,34 @@ static DWORD WINAPI drain( void *context )
     return IGameInput_v3_UnregisterCallback( &game_input->IGameInput_v3_iface, obs->token );
 }
 
+static void check_v3_dispatcher( struct game_input *impl )
+{
+    IGameInput_v3 *input = &impl->IGameInput_v3_iface;
+    IGameInputDispatcher *dispatcher = NULL, *legacy = NULL;
+    struct observation obs = {0};
+    HANDLE event = NULL;
+    HRESULT hr;
+
+    CHECK( IGameInput_v3_CreateDispatcher( input, NULL ) == E_POINTER, "v3 dispatcher requires output" );
+    hr = IGameInput_v3_CreateDispatcher( input, &dispatcher );
+    CHECK( hr == S_OK && dispatcher, "v3 dispatcher hr=%#lx", (unsigned long)hr );
+    if (!dispatcher) return;
+    CHECK( IGameInputDispatcher_OpenWaitHandle( dispatcher, &event ) == S_OK && event, "v3 wait handle" );
+    hr = IGameInput_v3_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &obs, observe, &obs.token );
+    CHECK( hr == S_OK && obs.token && !obs.calls && !WaitForSingleObject( event, 1000 ), "v3 enumeration queued" );
+    hr = IGameInput_v0_CreateDispatcher( &impl->IGameInput_v0_iface, &legacy );
+    CHECK( hr == S_OK && legacy == dispatcher, "v3 and v0 share a dispatcher" );
+    if (legacy) IGameInputDispatcher_Release( legacy );
+    CHECK( !IGameInputDispatcher_Dispatch( dispatcher, 0 ) && obs.calls == 1 && obs.current == GameInputDeviceConnected &&
+           obs.device == &fixture_device->IGameInputDevice_v3_iface && WaitForSingleObject( event, 0 ) == WAIT_TIMEOUT,
+           "v3 dispatch delivers the typed device and drains the queue" );
+    CHECK( IGameInput_v3_UnregisterCallback( input, obs.token ), "v3 callback unregistered" );
+    if (obs.device) IGameInputDevice_v3_Release( obs.device );
+    CHECK( !IGameInputDispatcher_Release( dispatcher ), "v3 final dispatcher release" );
+    if (event) CloseHandle( event );
+}
+
 static void check_v3( struct game_input *impl )
 {
     DEV_QUERY_RESULT_ACTION_DATA action = {0};
@@ -505,6 +533,7 @@ int main( void )
     }
     game_input = &impl->IGameInput_v0_iface;
     check_v0_timeout( impl );
+    check_v3_dispatcher( impl );
     check_dispatcher( impl );
 
     printf( "== 1. NULL optional callbackToken is accepted and does not fault ==\n" );
