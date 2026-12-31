@@ -1788,6 +1788,47 @@ NTSTATUS WINAPI RtlConvertSidToUnicodeString(
 }
 
 /******************************************************************************
+ * RtlGetAppContainerNamedObjectPath (NTDLL.@)
+ */
+NTSTATUS WINAPI RtlGetAppContainerNamedObjectPath( HANDLE token, PSID sid, BOOLEAN relative,
+                                                  UNICODE_STRING *path )
+{
+    TOKEN_STATISTICS statistics;
+    HANDLE opened = NULL;
+    DWORD is_container, size;
+    NTSTATUS status;
+
+    TRACE( "(%p, %p, %u, %p)\n", token, sid, relative, path );
+
+    if (!path) return STATUS_INVALID_PARAMETER;
+    if (token && sid) return STATUS_INVALID_PARAMETER_MIX;
+    if (sid) return STATUS_NOT_SUPPORTED;
+
+    if (!token || token == (HANDLE)(LONG_PTR)-6)
+    {
+        status = NtOpenThreadToken( GetCurrentThread(), TOKEN_QUERY, TRUE, &opened );
+        if (status == STATUS_NO_TOKEN)
+            status = NtOpenProcessToken( GetCurrentProcess(), TOKEN_QUERY, &opened );
+        if (status) return status;
+        token = opened;
+    }
+
+    /* TokenIsAppContainer currently supplies the flag only; validate that the
+     * caller can query this token before relying on its result. */
+    status = NtQueryInformationToken( token, TokenStatistics, &statistics, sizeof(statistics), &size );
+    if (!status)
+        status = NtQueryInformationToken( token, TokenIsAppContainer, &is_container, sizeof(is_container), &size );
+    if (opened) NtClose( opened );
+    if (status) return status;
+
+    /* Native desktop callers get an empty string, not an AppContainer path.
+     * Wine does not provide an authenticated lowbox object namespace yet. */
+    if (is_container) return STATUS_NOT_SUPPORTED;
+    RtlInitUnicodeString( path, NULL );
+    return STATUS_SUCCESS;
+}
+
+/******************************************************************************
  * RtlQueryInformationAcl (NTDLL.@)
  */
 NTSTATUS WINAPI RtlQueryInformationAcl(

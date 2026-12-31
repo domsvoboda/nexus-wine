@@ -205,4 +205,4 @@
 @ stub TraceQueryInformation
 @ stdcall TraceSetInformation(int64 long ptr long)
 @ stub UnsubscribeServiceChangeNotifications
-@ stub WaitServiceState
+@ stdcall WaitServiceState(long long long long)

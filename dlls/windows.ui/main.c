@@ -36,7 +36,11 @@ HRESULT WINAPI DllGetActivationFactory( HSTRING classid, IActivationFactory **fa
 
     TRACE( "class %s, factory %p.\n", debugstr_hstring(classid), factory );
 
+    if (!factory) return E_POINTER;
     *factory = NULL;
+
+    if (!wcscmp( buffer, L"Windows.UI.Core.CoreWindow" ))
+        return IActivationFactory_QueryInterface( corewindow_factory, &IID_IActivationFactory, (void **)factory );
 
     if (!wcscmp( buffer, RuntimeClass_Windows_UI_ViewManagement_AccessibilitySettings ))
         IActivationFactory_QueryInterface( accessibilitysettings_factory, &IID_IActivationFactory, (void **)factory );

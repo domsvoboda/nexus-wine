@@ -680,6 +680,16 @@ HTHEME WINAPI OpenThemeData(HWND hwnd, LPCWSTR classlist)
     return OpenThemeDataEx(hwnd, classlist, 0);
 }
 
+HRESULT WINAPI GetThemeAnimationProperty(HTHEME theme, int storyboard, int target, int property,
+                                         void *buffer, DWORD size, DWORD *written)
+{
+    TRACE("(%p, %d, %d, %d, %p, %lu, %p)\n",theme,storyboard,target,property,buffer,size,written);
+    /* A missing theme (for example an absent Animations class) is an invalid argument. */
+    if (!theme || !written) return E_INVALIDARG;
+    /* This backend cannot read animation tables for a real theme yet. */
+    return E_NOTIMPL;
+}
+
 /***********************************************************************
  *      GetWindowTheme                                      (UXTHEME.@)
  *

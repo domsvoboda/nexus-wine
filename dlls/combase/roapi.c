@@ -543,8 +543,34 @@ BOOL WINAPI RoOriginateErrorW(HRESULT error, UINT max_len, const WCHAR *message)
  */
 HRESULT WINAPI RoReportUnhandledError(IRestrictedErrorInfo *info)
 {
-    FIXME("(%p): stub\n", info);
-    return S_OK;
+    static const WCHAR module_name[] = L"windows.applicationmodel.dll";
+    static const char entry_name[] = "NexusCoreApplicationReportUnhandledError";
+    HRESULT (WINAPI *report)(IRestrictedErrorInfo *);
+    HMODULE module;
+    HRESULT hr;
+
+    /* The CoreApplication error-event provider lives in windows.applicationmodel.dll,
+     * which already imports combase. Look the already loaded provider up dynamically
+     * instead of adding a static import cycle, and pin it for the duration of the
+     * call. When no provider is loaded (or it has no entry point), keep the previous
+     * no-op behavior instead of creating a platform or failing the caller. */
+    if (!GetModuleHandleExW( 0, module_name, &module ))
+    {
+        FIXME( "(%p): no CoreApplication error provider loaded.\n", info );
+        return S_OK;
+    }
+
+    if (!(report = (void *)GetProcAddress( module, entry_name )))
+    {
+        FIXME( "(%p): CoreApplication error provider has no entry point.\n", info );
+        FreeLibrary( module );
+        return S_OK;
+    }
+
+    TRACE( "(%p): forwarding to CoreApplication error provider.\n", info );
+    hr = report( info );
+    FreeLibrary( module );
+    return hr;
 }
 
 /***********************************************************************

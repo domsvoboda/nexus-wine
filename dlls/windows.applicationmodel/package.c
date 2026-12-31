@@ -38,10 +38,14 @@ static WCHAR *package_wcsdup( const WCHAR *text )
     return copy;
 }
 
+#include "nexus_package_query.h"
+
 struct package_statics
 {
     IActivationFactory IActivationFactory_iface;
     IPackageStatics IPackageStatics_iface;
+    /* Wine-internal query face; see nexus_package_query.c. */
+    INexusPackageQuery INexusPackageQuery_iface;
     LONG ref;
 };
 
@@ -69,6 +73,15 @@ static HRESULT WINAPI factory_QueryInterface( IActivationFactory *iface, REFIID 
     if (IsEqualGUID( iid, &IID_IPackageStatics ))
     {
         *out = &impl->IPackageStatics_iface;
+        IInspectable_AddRef( *out );
+        return S_OK;
+    }
+
+    /* Wine-internal extension. A consumer without it must report the feature as
+     * unsupported; it is never advertised as a Windows interface. */
+    if (IsEqualGUID( iid, &IID_INexusPackageQuery ))
+    {
+        *out = &impl->INexusPackageQuery_iface;
         IInspectable_AddRef( *out );
         return S_OK;
     }
@@ -979,6 +992,8 @@ static HRESULT package_create_verified( IPackageId *id, const WCHAR *root, const
 
 #include "package_dependencies.h"
 
+#include "nexus_package_query.c"
+
 static HRESULT package_current_deployment( const WCHAR *root, const struct package_id *id )
 {
     return package_deployment_current( root, id->full_name );
@@ -1030,6 +1045,7 @@ static struct package_statics package_statics =
 {
     {&factory_vtbl},
     {&package_statics_vtbl},
+    {&nexus_package_query_vtbl},
     1,
 };
 
