@@ -31,6 +31,11 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <sys/types.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <time.h>
+#include <stddef.h>
 #include <dlfcn.h>
 #ifdef HAVE_SDL_H
 # include <SDL.h>
@@ -135,9 +140,18 @@ static const char *(*pSDL_JoystickGetSerial)(SDL_Joystick * joystick);
                                  SDL_HAPTIC_SAWTOOTHUP|SDL_HAPTIC_SAWTOOTHDOWN|SDL_HAPTIC_SPRING|SDL_HAPTIC_DAMPER|SDL_HAPTIC_INERTIA| \
                                  SDL_HAPTIC_FRICTION|SDL_HAPTIC_CUSTOM)
 
+struct desktop_pad
+{
+    int fd;
+    unsigned long long dev, ino;
+    unsigned int down, axes, blocked, blocked_axes, since, heard, retry, ping;
+    BOOL armed, pending, pair, captured, ack;
+    SDL_Event first;
+};
 struct sdl_device
 {
     struct unix_device unix_device;
+    struct desktop_pad desktop;
 
     SDL_Joystick *sdl_joystick;
     SDL_GameController *sdl_controller;
@@ -440,17 +454,20 @@ static void sdl_device_destroy(struct unix_device *iface)
 {
 }
 
+static void desktop_seed(struct sdl_device *impl);
 static NTSTATUS sdl_device_start(struct unix_device *iface)
 {
     struct sdl_device *impl = impl_from_unix_device(iface);
 
     pthread_mutex_lock(&sdl_cs);
+    desktop_seed(impl);
     impl->started = TRUE;
     pthread_mutex_unlock(&sdl_cs);
 
     return STATUS_SUCCESS;
 }
 
+static void desktop_close(struct sdl_device *impl);
 static void sdl_device_stop(struct unix_device *iface)
 {
     struct sdl_device *impl = impl_from_unix_device(iface);
@@ -460,6 +477,7 @@ static void sdl_device_stop(struct unix_device *iface)
     if (impl->sdl_haptic) pSDL_HapticClose(impl->sdl_haptic);
 
     pthread_mutex_lock(&sdl_cs);
+    desktop_close(impl);
     impl->started = FALSE;
     list_remove(&impl->unix_device.entry);
     pthread_mutex_unlock(&sdl_cs);
@@ -928,6 +946,8 @@ static BOOL set_report_from_controller_event(struct sdl_device *impl, SDL_Event 
     return FALSE;
 }
 
+#include "nexus_sdl.h"
+
 /* logic from SDL2's SDL_ShouldIgnoreGameController */
 BOOL is_sdl_ignored_device(WORD vid, WORD pid)
 {
@@ -1042,6 +1062,7 @@ static void sdl_add_device(unsigned int index)
             return;
         }
 
+        desktop_init(impl);
         bus_event_queue_device_created(&event_queue, &impl->unix_device, &desc);
         axis_offset += (options->split_controllers ? 6 : axis_count);
     }
@@ -1063,7 +1084,12 @@ static void process_device_event(SDL_Event *event)
     {
         id = ((SDL_JoyDeviceEvent *)event)->which;
         impl = find_device_from_id(id);
-        if (impl) bus_event_queue_device_removed(&event_queue, &impl->unix_device);
+        if (impl)
+        {
+            desktop_close(impl);
+            impl->desktop.ino = 0;
+            bus_event_queue_device_removed(&event_queue, &impl->unix_device);
+        }
         else WARN("Failed to find device with id %d\n", id);
     }
     else if (event->type == SDL_JOYAXISMOTION && options->split_controllers)
@@ -1092,7 +1118,8 @@ static void process_device_event(SDL_Event *event)
         impl = find_device_from_id(id);
         if (!impl) WARN("Failed to find device with id %d\n", id);
         else if (!impl->started) WARN("Device %p with id %d is stopped, ignoring event %#x\n", impl, id, event->type);
-        else set_report_from_controller_event(impl, event);
+        else if (!desktop_session || !desktop_filter(impl, event, desktop_now()))
+            set_report_from_controller_event(impl, event);
     }
 
     pthread_mutex_unlock(&sdl_cs);
@@ -1118,6 +1145,9 @@ NTSTATUS sdl_bus_init(void *args)
         WARN("could not find symbol %s\n", #f);  \
         goto failed;                             \
     }
+    desktop_session = getenv("NEXUS_DESKTOP_GUIDE_SESSION");
+    if (!desktop_session || strlen(desktop_session) != 32 || strspn(desktop_session, "0123456789abcdef") != 32 ||
+        !(desktop_path = dlsym(sdl_handle, "SDL_JoystickPath"))) desktop_session = NULL;
     LOAD_FUNCPTR(SDL_GetError);
     LOAD_FUNCPTR(SDL_Init);
     LOAD_FUNCPTR(SDL_JoystickClose);
@@ -1236,6 +1266,17 @@ NTSTATUS sdl_bus_wait(void *args)
 
     do
     {
+        if (desktop_session)
+        {
+            struct sdl_device *impl;
+            unsigned int count = 0, now;
+            pthread_mutex_lock(&sdl_cs);
+            now = desktop_now();
+            LIST_FOR_EACH_ENTRY(impl, &device_list, struct sdl_device, unix_device.entry) ++count;
+            LIST_FOR_EACH_ENTRY(impl, &device_list, struct sdl_device, unix_device.entry)
+                desktop_tick(impl, count == 1, now);
+            pthread_mutex_unlock(&sdl_cs);
+        }
         if (bus_event_queue_pop(&event_queue, result)) return STATUS_PENDING;
         if (pSDL_WaitEventTimeout(&event, 10) != 0) process_device_event(&event);
         else check_all_devices_effects_state();

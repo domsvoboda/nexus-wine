@@ -35,6 +35,10 @@
 #include <unistd.h>
 #include <poll.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <stddef.h>
+#include <time.h>
 #ifdef HAVE_LIBUDEV_H
 # include <libudev.h>
 #endif
@@ -101,6 +105,7 @@ struct base_device
     struct unix_device unix_device;
     void (*read_report)(struct unix_device *iface);
     BOOL started;
+    BOOL guide_virtual;
 
     struct udev_device *udev_device;
     char devnode[MAX_PATH];
@@ -1060,6 +1065,8 @@ static void *lnxev_device_haptics_thread(void *args)
     return NULL;
 }
 
+#include "nexus_guide.h"
+
 static NTSTATUS lnxev_device_start(struct unix_device *iface)
 {
     struct lnxev_device *impl = lnxev_impl_from_unix_device(iface);
@@ -1079,6 +1086,7 @@ static void lnxev_device_stop(struct unix_device *iface)
     struct lnxev_device *impl = lnxev_impl_from_unix_device(iface);
 
     pthread_mutex_lock(&udev_cs);
+    guide_remove(impl);
     stop_polling_device(iface);
     list_remove(&impl->base.unix_device.entry);
     impl->haptics.type = -1;
@@ -1101,7 +1109,7 @@ static void lnxev_device_read_report(struct unix_device *iface)
         TRACE("Read failed. Likely an unplugged device\n");
     else if (size == 0)
         TRACE("Failed to read report\n");
-    else if (set_report_from_event(iface, &ie))
+    else if (size == sizeof(ie) && !guide_filter(impl, &ie) && set_report_from_event(iface, &ie))
         bus_event_queue_input_report(&event_queue, iface, state->report_buf, state->report_len);
 }
 
@@ -1561,6 +1569,7 @@ static NTSTATUS lnxev_device_create(struct udev_device *dev, int fd, const char 
     if (!(impl = hid_device_create(&lnxev_device_vtbl, sizeof(struct lnxev_device))))
         return STATUS_NO_MEMORY;
     list_add_tail(&device_list, &impl->base.unix_device.entry);
+    impl->base.guide_virtual = info.id.vendor == 0x28de && info.id.product == 0x11ff;
     impl->base.read_report = lnxev_device_read_report;
     impl->base.udev_device = udev_device_ref(dev);
     strcpy(impl->base.devnode, devnode);
@@ -2210,7 +2219,7 @@ NTSTATUS udev_bus_wait(void *args)
     struct pollfd pfd[MAX_DEVICES];
     struct base_device *impl;
     char ctrl = 0;
-    int i, count;
+    int i, count, timeout = -1;
 
     /* cleanup previously returned event */
     bus_event_cleanup(result);
@@ -2220,13 +2229,18 @@ NTSTATUS udev_bus_wait(void *args)
         if (bus_event_queue_pop(&event_queue, result)) return STATUS_PENDING;
 
         pthread_mutex_lock(&udev_cs);
+#ifdef HAS_PROPER_INPUT_HEADER
+        timeout = guide_tick();
+#endif
         while (close_count--) close(close_fds[close_count]);
         memcpy(pfd, poll_fds, poll_count * sizeof(*pfd));
         count = poll_count;
         close_count = 0;
         pthread_mutex_unlock(&udev_cs);
 
-        while (poll(pfd, count, -1) <= 0) {}
+        /* A delayed solo press can have produced a report without a new fd event. */
+        if (bus_event_queue_pop(&event_queue, result)) return STATUS_PENDING;
+        if (poll(pfd, count, timeout) <= 0) continue;
 
         pthread_mutex_lock(&udev_cs);
         if (pfd[0].revents)
@@ -2247,6 +2261,11 @@ NTSTATUS udev_bus_wait(void *args)
     }
 
     TRACE("UDEV main loop exiting\n");
+#ifdef HAS_PROPER_INPUT_HEADER
+    pthread_mutex_lock(&udev_cs);
+    guide_remove(guide.pad);
+    pthread_mutex_unlock(&udev_cs);
+#endif
     bus_event_queue_destroy(&event_queue);
     if (udev_monitor) udev_monitor_unref(udev_monitor);
     udev_unref(udev_context);
