@@ -125,9 +125,11 @@ DEFINE_IINSPECTABLE(design_mode_statics, IDesignModeStatics, struct design_mode_
 
 static HRESULT WINAPI design_mode_statics_DesignModeEnabled(IDesignModeStatics *iface, boolean *value)
 {
-    FIXME("iface %p, value %p.\n", iface, value);
-
-    return E_NOTIMPL;
+    TRACE("iface %p, value %p.\n", iface, value);
+    if (!value) return E_POINTER;
+    /* Wine does not host the Windows XAML designer. This is query-only. */
+    *value = FALSE;
+    return S_OK;
 }
 
 static const struct IDesignModeStaticsVtbl design_mode_statics_vtbl =

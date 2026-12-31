@@ -24,6 +24,7 @@ struct package_identity
     PACKAGE_VERSION version;
     UINT32 architecture;
     BOOL valid;
+    BOOL matched_full_trust_entry;
 };
 
 static BOOL package_space( WCHAR c ) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
@@ -185,7 +186,7 @@ static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *
     struct package_span name, local, uri, foundation = {NULL, 0}, value;
     const WCHAR *p = text, *start, *end;
     WCHAR version[32], architecture[16], app[65], executable[PACKAGE_PATH_LIMIT];
-    WCHAR first_app[65] = {0}, matching_app[65] = {0};
+    WCHAR first_app[65] = {0}, matching_app[65] = {0}, entry_point[64];
     unsigned int depth = 0, bindings = 0, before, count, i, j, kind, identities = 0, applications = 0;
     BOOL empty, closing, root_closed = FALSE;
 
@@ -300,6 +301,11 @@ static BOOL package_parse_manifest( const WCHAR *text, struct package_identity *
                 {
                     if (*matching_app) return FALSE;
                     wcscpy( matching_app, app );
+                    /* Do not inherit activation kind from a different entry,
+                     * including the single-application identity fallback. */
+                    id->matched_full_trust_entry =
+                        package_get_attribute( attrs, count, L"EntryPoint", entry_point, ARRAY_SIZE(entry_point), TRUE ) &&
+                        !wcscmp( entry_point, L"Windows.FullTrustApplication" );
                 }
             }
         }

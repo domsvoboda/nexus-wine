@@ -117,6 +117,7 @@ static struct game_input *fixture_game_input( void )
 
     if (!impl) return NULL;
     impl->IGameInput_v0_iface.lpVtbl = &game_input_v0_vtbl;
+    impl->IGameInput_v3_iface.lpVtbl = &game_input_v3_vtbl;
     impl->refcount = 1;
     impl->initialized = CreateEventW( NULL, TRUE, FALSE, NULL );
     list_init( &impl->devices );
@@ -135,11 +136,186 @@ static struct game_input *fixture_game_input( void )
     InitializeCriticalSection( &impl->dispatch_cs );
     InitializeConditionVariable( &impl->completed );
     fixture_device->IGameInputDevice_v0_iface.lpVtbl = &game_input_device_v0_vtbl;
+    fixture_device->IGameInputDevice_v3_iface.lpVtbl = &game_input_device_v3_vtbl;
     fixture_device->refcount = 1;
     fixture_device->status = GameInputDeviceConnected;
     list_add_tail( &impl->devices, &fixture_device->entry );
 
     return impl;
+}
+
+struct timeout_test
+{
+    GameInputCallbackToken token;
+    HANDLE entered, resume;
+    unsigned int calls;
+};
+
+static void CALLBACK held_device( GameInputCallbackToken token, void *context, IGameInputDevice_v0 *device,
+                                  uint64_t stamp, GameInputDeviceStatus current, GameInputDeviceStatus previous )
+{
+    struct timeout_test *test = context;
+    if (++test->calls == 1)
+    {
+        SetEvent( test->entered );
+        CHECK( !WaitForSingleObject( test->resume, 5000 ), "v0 device callback resumed" );
+    }
+}
+
+static DWORD WINAPI register_held_device( void *context )
+{
+    struct timeout_test *test = context;
+    return game_input_v0_RegisterDeviceCallback( &game_input->IGameInput_v0_iface, NULL, GameInputKindGamepad,
+            GameInputDeviceConnected, GameInputBlockingEnumeration, test, held_device, &test->token );
+}
+
+static void check_v0_timeout( struct game_input *impl )
+{
+    DEV_QUERY_RESULT_ACTION_DATA action = {0};
+    struct timeout_test test = {0};
+    DWORD result;
+    HANDLE worker;
+
+    game_input = impl;
+    test.entered = CreateEventW( NULL, TRUE, FALSE, NULL );
+    test.resume = CreateEventW( NULL, TRUE, FALSE, NULL );
+    worker = CreateThread( NULL, 0, register_held_device, &test, 0, NULL );
+    CHECK( worker && !WaitForSingleObject( test.entered, 3000 ), "v0 device callback entered" );
+    CHECK( test.token && !game_input_v0_UnregisterCallback( &impl->IGameInput_v0_iface, test.token, 0 ),
+           "external v0 unregister timed out without Stop" );
+    SetEvent( test.resume );
+    CHECK( !WaitForSingleObject( worker, 5000 ) && GetExitCodeThread( worker, &result ) && result == S_OK,
+           "v0 enumeration finished after timeout" );
+    CloseHandle( worker );
+    CloseHandle( test.resume );
+    CloseHandle( test.entered );
+    IGameInputDevice_v0_AddRef( &fixture_device->IGameInputDevice_v0_iface );
+    action.Data.DeviceObject.pszObjectId = L"";
+    action.Action = DevQueryResultRemove;
+    device_query_cb( impl->query, NULL, &action );
+    CHECK( test.calls == 2, "v0 next device notification delivered after timeout" );
+    CHECK( game_input_v0_UnregisterCallback( &impl->IGameInput_v0_iface, test.token, UINT64_MAX ),
+           "v0 unregister succeeds after dispatch" );
+    list_add_tail( &impl->devices, &fixture_device->entry );
+    action.Action = DevQueryResultAdd;
+    device_query_cb( impl->query, NULL, &action );
+    CHECK( test.calls == 2, "v0 silent after successful unregister" );
+}
+
+static DWORD WINAPI report_a( const WCHAR *path, XINPUT_STATE *state, LARGE_INTEGER *time, ULONGLONG *serial, BOOL previous )
+{
+    memset( state, 0, sizeof(*state) );
+    state->Gamepad.wButtons = XINPUT_GAMEPAD_A;
+    QueryPerformanceCounter( time );
+    *serial = 1;
+    return ERROR_SUCCESS;
+}
+
+struct observation
+{
+    GameInputCallbackToken token;
+    IGameInputDevice_v3 *device;
+    unsigned int calls;
+    GameInputDeviceStatus current, previous;
+    HANDLE entered, resume, unregistering;
+};
+
+static void CALLBACK observe( GameInputCallbackToken token, void *context, IGameInputDevice_v3 *device,
+                              uint64_t stamp, GameInputDeviceStatus current, GameInputDeviceStatus previous )
+{
+    struct observation *obs = context;
+    IGameInput_v3 *input = &game_input->IGameInput_v3_iface;
+
+    CHECK( stamp && token && token == obs->token, "v3 timestamp and token published before callback" );
+    if (!obs->device)
+    {
+        obs->device = device;
+        IGameInputDevice_v3_AddRef( device );
+    }
+    obs->current = current;
+    obs->previous = previous;
+    ++obs->calls;
+    if (obs->entered)
+    {
+        CHECK( !IGameInput_v3_UnregisterCallback( input, token ), "self-unregister does not deadlock" );
+        SetEvent( obs->entered );
+        CHECK( !WaitForSingleObject( obs->resume, 5000 ), "callback resumed" );
+    }
+}
+
+static DWORD WINAPI drain( void *context )
+{
+    struct observation *obs = context;
+    SetEvent( obs->unregistering );
+    return IGameInput_v3_UnregisterCallback( &game_input->IGameInput_v3_iface, obs->token );
+}
+
+static void check_v3( struct game_input *impl )
+{
+    DEV_QUERY_RESULT_ACTION_DATA action = {0};
+    IGameInput_v3 *input = &impl->IGameInput_v3_iface;
+    IGameInputDevice_v3 *device = &fixture_device->IGameInputDevice_v3_iface, *from_reading = NULL;
+    IGameInputReading_v3 *reading = NULL;
+    struct observation obs = {0}, stopped = {0}, draining = {0};
+    GameInputGamepadState state;
+    DWORD result = 0;
+    HANDLE thread;
+    HRESULT hr;
+
+    game_input = impl;
+    xinput_get_reading = report_a;
+    hr = IGameInput_v3_RegisterDeviceCallback( input, NULL, 0xf0000, GameInputDeviceConnected,
+                                               GameInputBlockingEnumeration, &obs, observe, &obs.token );
+    CHECK( hr == S_OK && obs.calls == 1 && obs.device == device && obs.current == 1 && !obs.previous,
+           "v3 blocking enumeration delivered one connected gamepad before return" );
+    hr = IGameInput_v3_GetCurrentReading( input, GameInputKindGamepad, obs.device, &reading );
+    if (reading) IGameInputReading_v3_GetDevice( reading, &from_reading );
+    CHECK( hr == S_OK && from_reading == device && IGameInputReading_v3_GetGamepadState( reading, &state ) &&
+           state.buttons == GameInputGamepadA, "filtered reading returns A on the same device" );
+    if (from_reading) IGameInputDevice_v3_Release( from_reading );
+    if (reading) IGameInputReading_v3_Release( reading );
+
+    draining.entered = CreateEventW( NULL, TRUE, FALSE, NULL );
+    draining.resume = CreateEventW( NULL, TRUE, FALSE, NULL );
+    draining.unregistering = CreateEventW( NULL, TRUE, FALSE, NULL );
+    hr = IGameInput_v3_RegisterDeviceCallback( input, device, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &draining, observe, &draining.token );
+    CHECK( hr == S_OK && !WaitForSingleObject( draining.entered, 3000 ), "async callback entered" );
+    thread = CreateThread( NULL, 0, drain, &draining, 0, NULL );
+    CHECK( thread && !WaitForSingleObject( draining.unregistering, 3000 ) && WaitForSingleObject( thread, 50 ) == WAIT_TIMEOUT,
+           "direct v3 unregister without Stop waits for running callback" );
+    SetEvent( draining.resume );
+    CHECK( !WaitForSingleObject( thread, 3000 ) && GetExitCodeThread( thread, &result ) && result == 1,
+           "external unregister completed after callback returned" );
+    CloseHandle( thread );
+    CloseHandle( draining.entered );
+    CloseHandle( draining.resume );
+    CloseHandle( draining.unregistering );
+    if (draining.device) IGameInputDevice_v3_Release( draining.device );
+
+    hr = IGameInput_v3_RegisterDeviceCallback( input, device, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputNoEnumeration, &stopped, observe, &stopped.token );
+    CHECK( hr == S_OK && !stopped.calls, "no enumeration waits for changes" );
+    IGameInput_v3_StopCallback( input, stopped.token );
+    action.Data.DeviceObject.pszObjectId = L"";
+    action.Action = DevQueryResultRemove;
+    device_query_cb( impl->query, NULL, &action );
+    CHECK( obs.calls == 2 && !obs.current && obs.previous == 1 && !IGameInputDevice_v3_GetDeviceStatus( device ),
+           "removal delivered, retained device disconnected" );
+    CHECK( !stopped.calls && IGameInput_v3_UnregisterCallback( input, stopped.token ), "stopped callback silent and removable" );
+    /* Repopulate the internal list in place of HID discovery, then dispatch a real add notification. */
+    IGameInputDevice_v3_AddRef( device );
+    list_add_tail( &impl->devices, &fixture_device->entry );
+    action.Action = DevQueryResultAdd;
+    device_query_cb( impl->query, NULL, &action );
+    device_query_cb( impl->query, NULL, &action );
+    CHECK( obs.calls == 3 && obs.current == 1 && !obs.previous, "one reconnect, duplicate add ignored" );
+    CHECK( IGameInput_v3_UnregisterCallback( input, obs.token ) && !IGameInput_v3_UnregisterCallback( input, obs.token ),
+           "v3 token removed exactly once" );
+    action.Action = DevQueryResultRemove;
+    device_query_cb( impl->query, NULL, &action );
+    CHECK( obs.calls == 3 && draining.calls == 1 && callback_calls == 6, "unregistered v3 silent, both v0 callbacks still active" );
+    if (obs.device) IGameInputDevice_v3_Release( obs.device );
 }
 
 int main( void )
@@ -156,6 +332,7 @@ int main( void )
         return 1;
     }
     game_input = &impl->IGameInput_v0_iface;
+    check_v0_timeout( impl );
 
     printf( "== 1. NULL optional callbackToken is accepted and does not fault ==\n" );
     callback_calls = 0;
@@ -193,6 +370,7 @@ int main( void )
     CHECK( list_count( &impl->callbacks ) == 2, "no callback entry was registered, got %d",
            list_count( &impl->callbacks ) );
 
+    check_v3( impl );
     CHECK( game_input_v0_Release( game_input ) == 0, "fixture object released" );
     printf( "RESULT %s failures=%d\n", failures ? "FAIL" : "PASS", failures );
     fflush( stdout );

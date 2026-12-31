@@ -1580,6 +1580,14 @@ static UINT32 processor_arch_from_string(const WCHAR *, unsigned int);
 const WCHAR *string_from_processor_arch(UINT32);
 #include "appmodel-identity.h"
 
+/* A read-only property of the exact current image's declared application.
+ * This is not a trusted package token, and does not confer any privileges. */
+BOOL WINAPI __wine_current_package_has_full_trust_entry(void)
+{
+    const struct package_identity *id = package_current();
+    return id && id->matched_full_trust_entry;
+}
+
 /***********************************************************************
  *         GetCurrentApplicationUserModelId   (kernelbase.@)
  */

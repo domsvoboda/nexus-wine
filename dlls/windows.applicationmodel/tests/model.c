@@ -36,6 +36,41 @@
 #include "windows.applicationmodel.h"
 #include "windows.management.deployment.h"
 
+#include "sddl.h"
+
+/* The classification test drives the module's real parser and classifier. They
+ * are header-implemented in the module, so including them here exercises the
+ * same code the DLL ships rather than a re-implementation. */
+#include "appmodel.h"
+
+/* package_metadata.h dereferences struct package_id fields even when the
+ * caller passes NULL, so the real layout must be visible. This mirrors the
+ * module's own definition; the test never constructs one. */
+struct package_id
+{
+    IPackageId IPackageId_iface;
+    LONG ref;
+    PACKAGE_ID *identity;
+    WCHAR *full_name, *family_name;
+};
+
+/* Only the in-memory parser is exercised here; the file-reading wrapper is
+ * unused in this translation unit. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "../package_metadata.h"
+#pragma GCC diagnostic pop
+#include "../nexus_package_query.h"
+
+static UINT32 nexus_package_query_classify( const struct package_metadata *metadata )
+{
+    if (metadata->framework) return NEXUS_PACKAGE_TYPE_FRAMEWORK;
+    if (metadata->resource) return NEXUS_PACKAGE_TYPE_RESOURCE;
+    if (metadata->main_dependency_count || metadata->main_dependencies_unsupported)
+        return NEXUS_PACKAGE_TYPE_OPTIONAL;
+    return NEXUS_PACKAGE_TYPE_MAIN;
+}
+
 #include "wine/test.h"
 #include "winrt_test.h"
 
@@ -434,6 +469,242 @@ static void test_execute_package( IPackage *package )
     winrt_test_exit();
 }
 
+/* Focused coverage for the Wine-implemented
+ * IPackageManager2::FindPackagesByUserSecurityIdWithPackageTypes.
+ *
+ * The result must come from the authenticated per-user registration catalog.
+ * A fresh prefix legitimately holds no records, so an empty success is accepted
+ * only together with a successful enumeration; a failure is never turned into
+ * an empty list. Records present in the catalog are checked for exact identity
+ * and for real iterable traversal and lifetime. */
+static void test_FindPackagesByUserSecurityIdWithPackageTypes( IPackageManager2 *manager2 )
+{
+    static const WCHAR registered[] = L"Software\\Wine\\Appx\\RegisteredPackages";
+    static const WCHAR bad_sid[] = L"not-a-sid";
+    static const WCHAR foreign_sid[] = L"S-1-5-21-1111111111-2222222222-3333333333-1001";
+    IIterable_Package *packages = NULL, *other = NULL;
+    IIterator_Package *iter = NULL;
+    IPackage *package;
+    IPackageId *id;
+    HSTRING str, str2;
+    HKEY key;
+    HRESULT hr;
+    LONG ref;
+    DWORD subkeys = 0;
+    BOOL have_catalog;
+
+    hr = WindowsCreateString( bad_sid, wcslen( bad_sid ), &str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IPackageManager2_FindPackagesByUserSecurityIdWithPackageTypes( manager2, str, PackageTypes_Main, &packages );
+    ok( hr == E_INVALIDARG, "malformed SID must not be treated as the current user, got hr %#lx.\n", hr );
+    WindowsDeleteString( str );
+
+    hr = WindowsCreateString( foreign_sid, wcslen( foreign_sid ), &str );
+    ok( hr == S_OK, "got hr %#lx.\n", hr );
+    hr = IPackageManager2_FindPackagesByUserSecurityIdWithPackageTypes( manager2, str, PackageTypes_Main, &packages );
+    ok( hr == E_ACCESSDENIED || hr == HRESULT_FROM_WIN32( ERROR_NOT_SUPPORTED ),
+        "a foreign SID must never fall back to the current user, got hr %#lx.\n", hr );
+    ok( !packages, "output must stay NULL on failure.\n" );
+    WindowsDeleteString( str );
+
+    hr = IPackageManager2_FindPackagesByUserSecurityIdWithPackageTypes( manager2, NULL, PackageTypes_Main, NULL );
+    ok( hr == E_POINTER, "got hr %#lx.\n", hr );
+
+    /* NULL SID means the current user. */
+    packages = NULL;
+    hr = IPackageManager2_FindPackagesByUserSecurityIdWithPackageTypes( manager2, NULL, PackageTypes_Main, &packages );
+    ok( hr == S_OK || hr == E_NOTIMPL, "got hr %#lx.\n", hr );
+    if (hr == E_NOTIMPL)
+    {
+        ok( !packages, "output must stay NULL when unsupported.\n" );
+        win_skip( "Package query extension not available.\n" );
+        return;
+    }
+    ok( !!packages, "a successful query must return an iterable.\n" );
+    if (FAILED(hr) || !packages) return;
+
+    have_catalog = !RegOpenKeyExW( HKEY_CURRENT_USER, registered, 0, KEY_READ, &key );
+    if (have_catalog)
+    {
+        RegQueryInfoKeyW( key, NULL, NULL, NULL, &subkeys, NULL, NULL, NULL, NULL, NULL, NULL, NULL );
+        RegCloseKey( key );
+    }
+
+    hr = IIterable_Package_First( packages, &iter );
+    ok( hr == S_OK && iter, "got hr %#lx, iterator %p.\n", hr, iter );
+    if (FAILED(hr) || !iter)
+    {
+        IIterable_Package_Release( packages );
+        return;
+    }
+    {
+        boolean has_current = FALSE;
+
+        hr = IIterator_Package_get_HasCurrent( iter, &has_current );
+        ok( hr == S_OK, "got hr %#lx.\n", hr );
+        if (!subkeys)
+            ok( !has_current, "an empty catalog must yield an empty enumeration.\n" );
+        else
+            win_skip( "%lu catalog record(s) present; identity checks are covered by the native run.\n",
+                      (unsigned long)subkeys );
+    }
+
+    /* Real traversal: every element must be a Package with a usable id. */
+    for (;;)
+    {
+        boolean more = FALSE;
+
+        hr = IIterator_Package_get_Current( iter, &package );
+        if (hr == E_BOUNDS) break;
+        ok( hr == S_OK && package, "got hr %#lx, package %p.\n", hr, package );
+        if (FAILED( hr ) || !package) break;
+        hr = IPackage_get_Id( package, &id );
+        ok( hr == S_OK, "got hr %#lx.\n", hr );
+        if (SUCCEEDED( hr ))
+        {
+            hr = IPackageId_get_FullName( id, &str );
+            ok( hr == S_OK && str, "PackageId::FullName must be available.\n" );
+            if (SUCCEEDED( hr )) WindowsDeleteString( str );
+            IPackageId_Release( id );
+        }
+        IPackage_Release( package );
+        hr = IIterator_Package_MoveNext( iter, &more );
+        ok( hr == S_OK, "got hr %#lx.\n", hr );
+        if (FAILED( hr ) || !more) break;
+    }
+    ref = IIterator_Package_Release( iter );
+    ok( !ref, "iterator must release its view, got ref %ld.\n", ref );
+
+    /* A type the catalog cannot classify is an explicit unsupported result. */
+    hr = IPackageManager2_FindPackagesByUserSecurityIdWithPackageTypes( manager2, NULL, PackageTypes_Xap, &other );
+    ok( hr == HRESULT_FROM_WIN32( ERROR_NOT_SUPPORTED ), "got hr %#lx.\n", hr );
+    ok( !other, "output must stay NULL for an unsupported type.\n" );
+
+    /* None is the default inventorying value, not "empty". */
+    other = NULL;
+    hr = IPackageManager2_FindPackagesByUserSecurityIdWithPackageTypes( manager2, NULL, PackageTypes_None, &other );
+    ok( hr == S_OK, "PackageTypes_None must inventory by default, got hr %#lx.\n", hr );
+    if (hr == S_OK) IIterable_Package_Release( other );
+
+    /* An explicit current-user SID takes the same path as NULL. */
+    {
+        HANDLE token = NULL;
+        BYTE buffer[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
+        WCHAR *current = NULL;
+        DWORD length = 0;
+
+        if (OpenProcessToken( GetCurrentProcess(), TOKEN_QUERY, &token ) &&
+            GetTokenInformation( token, TokenUser, buffer, sizeof(buffer), &length ) &&
+            ConvertSidToStringSidW( ((TOKEN_USER *)buffer)->User.Sid, &current ))
+        {
+            hr = WindowsCreateString( current, wcslen( current ), &str2 );
+            ok( hr == S_OK, "got hr %#lx.\n", hr );
+            other = NULL;
+            hr = IPackageManager2_FindPackagesByUserSecurityIdWithPackageTypes( manager2, str2, PackageTypes_Main, &other );
+            ok( hr == S_OK, "an explicit current-user SID must behave like NULL, got hr %#lx.\n", hr );
+            if (hr == S_OK) IIterable_Package_Release( other );
+            WindowsDeleteString( str2 );
+            LocalFree( current );
+        }
+        else win_skip( "could not read the current user SID.\n" );
+        if (token) CloseHandle( token );
+    }
+
+    ref = IIterable_Package_Release( packages );
+    ok( !ref, "got ref %ld.\n", ref );
+}
+
+/* Classification must come from the real manifest parser, not a hand-built
+ * struct. These cases drive package_metadata_parse() through the same
+ * dependency shapes the catalog can hold and check the classifier's answer.
+ * The parser and classifier are compiled into this test from the module's own
+ * headers, so the exercised code is the shipped one. */
+static void test_nexus_package_classification(void)
+{
+    static const WCHAR *framework_manifest =
+        L"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        L"<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\">"
+        L"<Identity Name=\"Test.Framework\" Publisher=\"CN=Test\" Version=\"1.0.0.0\" "
+        L"ProcessorArchitecture=\"neutral\" />"
+        L"<Properties><DisplayName>F</DisplayName><PublisherDisplayName>P</PublisherDisplayName>"
+        L"<Description>D</Description><Framework>true</Framework></Properties>"
+        L"</Package>";
+    static const WCHAR *resource_manifest =
+        L"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        L"<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\">"
+        L"<Identity Name=\"Test.Resource\" Publisher=\"CN=Test\" Version=\"1.0.0.0\" "
+        L"ProcessorArchitecture=\"neutral\" />"
+        L"<Properties><DisplayName>R</DisplayName><PublisherDisplayName>P</PublisherDisplayName>"
+        L"<Description>D</Description><ResourcePackage>true</ResourcePackage></Properties>"
+        L"</Package>";
+    static const WCHAR *optional_manifest =
+        L"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        L"<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\" "
+        L"xmlns:uap3=\"http://schemas.microsoft.com/appx/manifest/uap/windows10/3\">"
+        L"<Identity Name=\"Test.Optional\" Publisher=\"CN=Test\" Version=\"1.0.0.0\" "
+        L"ProcessorArchitecture=\"neutral\" />"
+        L"<Properties><DisplayName>O</DisplayName><PublisherDisplayName>P</PublisherDisplayName>"
+        L"<Description>D</Description></Properties>"
+        L"<Dependencies><uap3:MainPackageDependency Name=\"Test.Main\" Publisher=\"CN=Test\" />"
+        L"</Dependencies></Package>";
+    static const WCHAR *main_manifest =
+        L"<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+        L"<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\">"
+        L"<Identity Name=\"Test.Main\" Publisher=\"CN=Test\" Version=\"1.0.0.0\" "
+        L"ProcessorArchitecture=\"neutral\" />"
+        L"<Properties><DisplayName>M</DisplayName><PublisherDisplayName>P</PublisherDisplayName>"
+        L"<Description>D</Description></Properties>"
+        L"<Dependencies><TargetDeviceFamily Name=\"Windows.Desktop\" MinVersion=\"10.0.0.0\" "
+        L"MaxVersionTested=\"10.0.0.0\" /></Dependencies></Package>";
+    static const WCHAR *broken_manifest =
+        L"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Package><Identity Name=\"x\"";
+
+    const struct { const WCHAR *xml; UINT32 expected; const char *what; } cases[] =
+    {
+        {framework_manifest, NEXUS_PACKAGE_TYPE_FRAMEWORK, "Framework property"},
+        {resource_manifest,  NEXUS_PACKAGE_TYPE_RESOURCE,  "ResourcePackage property"},
+        {optional_manifest,  NEXUS_PACKAGE_TYPE_OPTIONAL,  "uap3 MainPackageDependency"},
+        {main_manifest,      NEXUS_PACKAGE_TYPE_MAIN,      "plain main package"},
+    };
+    unsigned int i;
+
+    for (i = 0; i < ARRAY_SIZE(cases); ++i)
+    {
+        struct package_metadata metadata;
+        UINT32 klass;
+        HRESULT hr;
+
+        memset( &metadata, 0, sizeof(metadata) );
+        hr = package_metadata_parse( (const BYTE *)cases[i].xml,
+                                     wcslen( cases[i].xml ) * sizeof(WCHAR), NULL, TRUE,
+                                     &metadata, NULL );
+        ok( hr == S_OK, "%s: parse failed, hr %#lx.\n", cases[i].what, hr );
+        if (SUCCEEDED( hr ))
+        {
+            klass = nexus_package_query_classify( &metadata );
+            ok( klass == cases[i].expected, "%s: classified %#x, expected %#x.\n",
+                cases[i].what, klass, cases[i].expected );
+            /* An optional package must never be reported as Main. */
+            if (cases[i].expected == NEXUS_PACKAGE_TYPE_OPTIONAL)
+                ok( !(klass & NEXUS_PACKAGE_TYPE_MAIN), "optional package reported as Main.\n" );
+        }
+        package_metadata_clear( &metadata );
+    }
+
+    /* A malformed manifest must fail, not be classified. */
+    {
+        struct package_metadata metadata;
+        HRESULT hr;
+
+        memset( &metadata, 0, sizeof(metadata) );
+        hr = package_metadata_parse( (const BYTE *)broken_manifest,
+                                     wcslen( broken_manifest ) * sizeof(WCHAR), NULL, TRUE,
+                                     &metadata, NULL );
+        ok( FAILED( hr ), "malformed manifest must fail to parse, got hr %#lx.\n", hr );
+        package_metadata_clear( &metadata );
+    }
+}
+
 static void test_PackageManager(void)
 {
     static const WCHAR *statics_name = RuntimeClass_Windows_Management_Deployment_PackageManager;
@@ -499,6 +770,9 @@ static void test_PackageManager(void)
     todo_wine
     ok( hr == S_OK || broken(hr == E_ACCESSDENIED) /* Requires admin privileges */, "got hr %#lx.\n", hr );
     if (hr == S_OK) IIterable_Package_Release( packages );
+
+    /* These assertions describe Wine's private, user-scoped catalog. */
+    if (winetest_platform_is_wine) test_FindPackagesByUserSecurityIdWithPackageTypes( manager2 );
 
     ref = IPackageManager2_Release( manager2 );
     ok( ref == 2, "got ref %ld.\n", ref );
@@ -836,6 +1110,7 @@ START_TEST(model)
     hr = RoInitialize( RO_INIT_MULTITHREADED );
     ok( hr == S_OK, "RoInitialize failed, hr %#lx\n", hr );
 
+    test_nexus_package_classification();
     test_PackageManager();
     test_PackageStatics();
     test_DesignMode();

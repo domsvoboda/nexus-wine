@@ -187,7 +187,9 @@ static HRESULT WINAPI ftmarshaler_inner_QueryInterface(IUnknown *iface, REFIID r
 
     if (IsEqualIID(&IID_IUnknown, riid))
         *obj = &marshaler->IUnknown_inner;
-    else if (IsEqualIID(&IID_IMarshal, riid))
+    /* IAgileObject is a marker with only the IUnknown methods. The free-
+     * threaded marshaler exposes it through its delegating interface. */
+    else if (IsEqualIID(&IID_IMarshal, riid) || IsEqualIID(&IID_IAgileObject, riid))
         *obj = &marshaler->IMarshal_iface;
     else
     {
