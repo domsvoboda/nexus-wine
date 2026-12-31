@@ -876,13 +876,18 @@ static void start_update_thread(void)
     InitOnceExecuteOnce(&init_once, start_update_thread_once, NULL, NULL);
 }
 
+static BOOL steam_xbox_id;
+
 BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID reserved)
 {
+    WCHAR value[2];
+
     TRACE("inst %p, reason %lu, reserved %p.\n", inst, reason, reserved);
 
     switch (reason)
     {
     case DLL_PROCESS_ATTACH:
+        steam_xbox_id = GetEnvironmentVariableW(L"NEXUS_XINPUT_STEAM_XBOX", value, ARRAY_SIZE(value)) == 1 && value[0] == '1';
         xinput_instance = inst;
         DisableThreadLibraryCalls(inst);
         break;
@@ -1391,6 +1396,13 @@ DWORD WINAPI DECLSPEC_HOTPATCH XInputGetCapabilitiesEx(DWORD unk, DWORD index, D
             caps->Capabilities.Type = XINPUT_DEVTYPE_GAMEPAD;
             caps->Capabilities.Flags = XINPUT_CAPS_WIRELESS;
             caps->unk2 = index;
+            /* Only the extended reply exposes these IDs. SDL's XInput reader
+             * needs the original pair to recognize a Steam slot by default. */
+            if (steam_xbox_id)
+            {
+                caps->VendorId = 0x045e;
+                caps->ProductId = 0x028e;
+            }
         }
     }
 
