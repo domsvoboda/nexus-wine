@@ -28,8 +28,44 @@
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(win);
+WINE_DECLARE_DEBUG_CHANNEL(uicontext);
 
 #define MAX_ATOM_LEN 255 /* from dlls/kernel32/atom.c */
+
+/* Presently support only the measured Win32 full-trust desktop process.
+ * Windows derives the other UI contexts from process activation and trusted
+ * claims. Neither package identity alone nor the process name decides it. */
+BOOL WINAPI IsImmersiveProcess( HANDLE process )
+{
+    const PEB *peb = NtCurrentTeb()->Peb;
+    const IMAGE_NT_HEADERS *nt;
+    const IMAGE_SECTION_HEADER *section;
+    BOOL (WINAPI *has_full_trust_entry)(void);
+    unsigned int i;
+
+    if (process != GetCurrentProcess())
+    {
+        DWORD id = GetProcessId( process );
+        if (!id) return FALSE; /* Preserve invalid handle or access failure. */
+        if (id != GetCurrentProcessId()) goto unsupported;
+    }
+    if (peb->IsAppContainer || !(nt = RtlImageNtHeader( peb->ImageBaseAddress ))) goto unsupported;
+    section = IMAGE_FIRST_SECTION( nt );
+    for (i = 0; i < nt->FileHeader.NumberOfSections; i++)
+        if (!memcmp( section[i].Name, ".imrsiv", IMAGE_SIZEOF_SHORT_NAME )) goto unsupported;
+
+    has_full_trust_entry = (void *)GetProcAddress( GetModuleHandleW( L"kernelbase.dll" ),
+                                                   "__wine_current_package_has_full_trust_entry" );
+    if (!has_full_trust_entry || !has_full_trust_entry()) goto unsupported;
+
+    TRACE_(uicontext)( "process %p has a full-trust desktop entry, not an immersive image\n", process );
+    return FALSE;
+
+unsupported:
+    FIXME_(uicontext)( "unsupported UI context for process %p\n", process );
+    SetLastError( ERROR_CALL_NOT_IMPLEMENTED );
+    return FALSE;
+}
 
 static const char *debugstr_us( const UNICODE_STRING *us )
 {
@@ -1207,6 +1243,56 @@ INT WINAPI GetWindowTextLengthW( HWND hwnd )
 BOOL WINAPI IsWindow( HWND hwnd )
 {
     return NtUserIsWindow( hwnd );
+}
+
+/*******************************************************************
+ *           IsWindowInDestroy (USER32.@)
+ */
+BOOL WINAPI IsWindowInDestroy( HWND hwnd )
+{
+    return NtUserCallHwnd( hwnd, NtUserCallHwnd_IsWindowInDestroy );
+}
+
+/* In Windows this queries a per-window flag populated by modern shell
+ * management, not whether hwnd is the desktop's registered shell window.
+ * Wine does not implement that management (EnableShellWindowManagementBehavior,
+ * SetModernAppWindow); no valid Wine window carries the flag. */
+BOOL WINAPI IsShellManagedWindow( HWND hwnd )
+{
+    if (!NtUserIsWindow( hwnd )) SetLastError( ERROR_INVALID_PARAMETER );
+    TRACE( "hwnd %p: no modern shell-managed window on this desktop.\n", hwnd );
+    return FALSE;
+}
+
+BOOL WINAPI GetWindowBand( HWND hwnd, DWORD *band )
+{
+    enum { ZBID_DESKTOP = 1 };
+    BOOL ret = TRUE;
+
+    if (!NtUserIsWindow( hwnd ))
+    {
+        SetLastError( ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    if (!band)
+    {
+        SetLastError( ERROR_INVALID_PARAMETER );
+        return FALSE;
+    }
+    /* Wine supports a single desktop band; HWND_TOPMOST is an ordering
+     * within it. This query does not create, expose or assign a new band. */
+    __TRY
+    {
+        *band = ZBID_DESKTOP;
+    }
+    __EXCEPT_PAGE_FAULT
+    {
+        SetLastError( ERROR_NOACCESS );
+        ret = FALSE;
+    }
+    __ENDTRY
+    if (ret) TRACE( "hwnd %p is in the desktop band.\n", hwnd );
+    return ret;
 }
 
 

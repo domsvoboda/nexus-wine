@@ -24,6 +24,7 @@
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(ui);
+WINE_DECLARE_DEBUG_CHANNEL(uianim);
 
 static EventRegistrationToken dummy_cookie = {.value = 0xdeadbeef};
 
@@ -163,8 +164,20 @@ static HRESULT WINAPI uisettings_get_MessageDuration( IUISettings *iface, UINT32
 
 static HRESULT WINAPI uisettings_get_AnimationsEnabled( IUISettings *iface, boolean *value )
 {
-    FIXME( "iface %p, value %p stub!\n", iface, value );
-    return E_NOTIMPL;
+    BOOL enabled;
+    DWORD error;
+
+    if (!value) return E_POINTER;
+    *value = FALSE;
+    SetLastError( ERROR_SUCCESS );
+    if (!SystemParametersInfoW( SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0 ))
+    {
+        error = GetLastError();
+        return error ? HRESULT_FROM_WIN32( error ) : E_FAIL;
+    }
+    *value = !!enabled;
+    TRACE_(uianim)( "iface %p, client-area animations %u\n", iface, *value );
+    return S_OK;
 }
 
 static HRESULT WINAPI uisettings_get_CaretBrowsingEnabled( IUISettings *iface, boolean *value )

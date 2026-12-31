@@ -39,6 +39,7 @@
 #include "ctffunc.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(msctf);
+WINE_DECLARE_DEBUG_CHANNEL(tsfnotify);
 
 static CRITICAL_SECTION ThreadMgrCs;
 static CRITICAL_SECTION_DEBUG ThreadMgrCsDebug =
@@ -94,6 +95,7 @@ typedef struct tagACLMulti {
 
     ITfDocumentMgr *focus;
     LONG activationCount;
+    POINT last_plain_mouse_point;
 
     ITfKeyEventSink *foregroundKeyEventSink;
     CLSID foregroundTextService;
@@ -336,6 +338,62 @@ HRESULT WINAPI TF_GetThreadMgr(ITfThreadMgr **pptim)
     LeaveCriticalSection(&ThreadMgrCs);
     *pptim = NULL;
     return E_FAIL;
+}
+
+struct tf_mouse_notification
+{
+    POINT point;
+    HWND window;
+    DWORD flags;
+    DWORD reserved;
+    ULONG_PTR extra_info;
+};
+
+/***********************************************************************
+ *              TF_Notify (MSCTF.@)
+ *
+ * The ordinary client mouse edge updates the thread-local mouse position.
+ * Without an active focused text document the event is not eaten. This is
+ * not a request to redispatch a mouse message or to create a thread manager.
+ * Touch/pen, other notification classes and an active text target require
+ * their own handling and are not implemented here.
+ */
+BOOL WINAPI TF_Notify(UINT event, WPARAM message, const struct tf_mouse_notification *mouse)
+{
+    DWORD error = GetLastError(), pid;
+    ITfThreadMgr *manager;
+    ThreadMgr *thread;
+
+    if (event != 0x00070000 || (message != WM_LBUTTONDOWN && message != WM_LBUTTONUP)) goto unsupported;
+    if (!mouse || mouse->flags != 1 || mouse->reserved ||
+        (mouse->extra_info & 0xffffff00) == 0xff515700)
+        goto unsupported;
+    if (mouse->window && (!GetWindowThreadProcessId(mouse->window, &pid) || pid != GetCurrentProcessId()))
+    {
+        SetLastError(ERROR_INVALID_WINDOW_HANDLE);
+        return FALSE;
+    }
+    if (SUCCEEDED(TF_GetThreadMgr(&manager)))
+    {
+        thread = impl_from_ITfThreadMgr(manager);
+        thread->last_plain_mouse_point = mouse->point;
+        if (thread->activationCount && thread->focus)
+        {
+            ITfThreadMgr_Release(manager);
+            goto unsupported;
+        }
+        ITfThreadMgr_Release(manager);
+    }
+
+    TRACE_(tsfnotify)("plain mouse msg %#Ix hwnd %p point %ld,%ld, no active text target\n",
+                     message, mouse->window, mouse->point.x, mouse->point.y);
+    SetLastError(error);
+    return FALSE;
+
+unsupported:
+    FIXME_(tsfnotify)("unsupported notification %#x mouse message %#Ix\n", event, message);
+    SetLastError(ERROR_CALL_NOT_IMPLEMENTED);
+    return FALSE;
 }
 
 static void ThreadMgr_Destructor(ThreadMgr *This)

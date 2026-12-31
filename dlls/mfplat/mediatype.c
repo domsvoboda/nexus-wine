@@ -2994,13 +2994,15 @@ static UINT32 media_type_get_uint32(IMFMediaType *media_type, REFGUID guid)
 HRESULT WINAPI MFCreateWaveFormatExFromMFMediaType(IMFMediaType *mediatype, WAVEFORMATEX **ret_format,
         UINT32 *size, UINT32 flags)
 {
-    UINT32 extra_size = 0, user_size;
+    UINT32 extra_size = 0, user_size, format_size;
     WAVEFORMATEX *format;
     GUID major, subtype, basetype = MFAudioFormat_Base;
     void *user_data;
     HRESULT hr;
 
     TRACE("%p, %p, %p, %#x.\n", mediatype, ret_format, size, flags);
+
+    if (!ret_format) return E_POINTER;
 
     if (FAILED(hr = IMFMediaType_GetGUID(mediatype, &MF_MT_MAJOR_TYPE, &major)))
         return hr;
@@ -3030,11 +3032,12 @@ HRESULT WINAPI MFCreateWaveFormatExFromMFMediaType(IMFMediaType *mediatype, WAVE
     if (flags == MFWaveFormatExConvertFlag_ForceExtensible)
         extra_size = sizeof(WAVEFORMATEXTENSIBLE) - sizeof(*format);
 
-    *size = sizeof(*format) + user_size + extra_size;
-    if (!(format = CoTaskMemAlloc(*size)))
+    format_size = sizeof(*format) + user_size + extra_size;
+    if (size) *size = format_size;
+    if (!(format = CoTaskMemAlloc(format_size)))
         return E_OUTOFMEMORY;
 
-    memset(format, 0, *size);
+    memset(format, 0, format_size);
     format->wFormatTag = subtype.Data1;
     format->cbSize = user_size + extra_size;
     user_data = format + 1;

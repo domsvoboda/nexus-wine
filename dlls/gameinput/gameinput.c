@@ -536,16 +536,29 @@ struct device_callback
 
     void *context;
     GameInputDeviceCallback_v0 callback;
+    GameInputDeviceCallback_v3 callback_v3;
+    DWORD thread;
 };
 
-static void device_callback_notify( struct device_callback *entry, IGameInputDevice_v0 *device, GameInputKind input_kind,
+static void device_callback_notify( struct device_callback *entry, struct device *device, CONDITION_VARIABLE *completed,
                                     GameInputDeviceStatus new_status, GameInputDeviceStatus old_status )
 {
     if (entry->stopped || entry->pending) return;
-    if (entry->device && entry->device != device) return;
-    if (!(entry->input_kind & input_kind)) return;
+    if (entry->device && entry->device != &device->IGameInputDevice_v0_iface) return;
+    if (!(entry->input_kind & GameInputKindGamepad)) return;
     if (!(entry->status_filter & (new_status ^ old_status))) return;
-    entry->callback( entry->token, entry->context, device, current_timestamp(), new_status, old_status );
+
+    /* dispatch_cs serializes device changes and enumeration. Keep this list node
+     * alive while user code runs, but allow other threads to stop the callback. */
+    entry->thread = GetCurrentThreadId();
+    LeaveCriticalSection( &game_input_cs );
+    if (entry->callback_v3)
+        entry->callback_v3( entry->token, entry->context, &device->IGameInputDevice_v3_iface, current_timestamp(), new_status, old_status );
+    else
+        entry->callback( entry->token, entry->context, &device->IGameInputDevice_v0_iface, current_timestamp(), new_status, old_status );
+    EnterCriticalSection( &game_input_cs );
+    entry->thread = 0;
+    WakeAllConditionVariable( completed );
 }
 
 static HRESULT device_callback_create( IGameInputDevice_v0 *device, GameInputKind input_kind, GameInputDeviceStatus status_filter,
@@ -593,7 +606,6 @@ struct game_input
     HRESULT initialization_status;
     struct list devices;
     struct list callbacks;
-    unsigned int callback_depth;
     CRITICAL_SECTION dispatch_cs;
     CONDITION_VARIABLE completed;
     struct reading_callback readers[MAX_CALLBACKS];
@@ -1275,11 +1287,8 @@ static void enumerate_callback_devices( struct game_input *impl, struct device_c
 {
     struct device *device;
 
-    ++impl->callback_depth;
     LIST_FOR_EACH_ENTRY( device, &impl->devices, struct device, entry )
-        device_callback_notify( entry, &device->IGameInputDevice_v0_iface, GameInputKindGamepad,
-                                device->status, GameInputDeviceNoStatus );
-    --impl->callback_depth;
+        device_callback_notify( entry, device, &impl->completed, device->status, GameInputDeviceNoStatus );
 }
 
 struct callback_enumeration
@@ -1307,20 +1316,20 @@ static void CALLBACK enumerate_devices_async( TP_CALLBACK_INSTANCE *instance, vo
     IGameInput_v0_Release( &impl->IGameInput_v0_iface );
 }
 
-static HRESULT WINAPI game_input_v0_RegisterDeviceCallback( IGameInput_v0 *iface, IGameInputDevice_v0 *device_iface, GameInputKind input_kind, GameInputDeviceStatus status_filter,
-                                                            GameInputEnumerationKind enumeration_kind, void *context, GameInputDeviceCallback_v0 callback,
-                                                            GameInputCallbackToken *token )
+static HRESULT register_device_callback( IGameInput_v0 *iface, IGameInputDevice_v0 *device_iface, GameInputKind input_kind,
+        GameInputDeviceStatus status_filter, GameInputEnumerationKind enumeration_kind, void *context,
+        GameInputDeviceCallback_v0 callback, GameInputDeviceCallback_v3 callback_v3, GameInputCallbackToken *token )
 {
     struct game_input *impl = impl_from_v0_IGameInput( iface );
     struct callback_enumeration *enumeration = NULL;
     struct device_callback *entry;
     HRESULT hr;
 
-    TRACE( "impl %p device_iface %p input_kind %#x status_filter %#x enumeration_kind %#x, context %p callback %p token %p.\n",
-           impl, device_iface, input_kind, status_filter, enumeration_kind, context, callback, token );
+    TRACE( "impl %p device_iface %p input_kind %#x status_filter %#x enumeration_kind %#x, context %p callback %p v3 %p token %p.\n",
+           impl, device_iface, input_kind, status_filter, enumeration_kind, context, callback, callback_v3, token );
 
     if (token) *token = 0;
-    if (!callback || (enumeration_kind != GameInputNoEnumeration && enumeration_kind != GameInputBlockingEnumeration &&
+    if ((!callback && !callback_v3) || (enumeration_kind != GameInputNoEnumeration && enumeration_kind != GameInputBlockingEnumeration &&
                       enumeration_kind != GameInputAsyncEnumeration)) return E_INVALIDARG;
     if (enumeration_kind == GameInputAsyncEnumeration && !(enumeration = malloc( sizeof(*enumeration) ))) return E_OUTOFMEMORY;
     if (FAILED(hr = device_callback_create( device_iface, input_kind, status_filter, context, callback, &entry )))
@@ -1329,6 +1338,7 @@ static HRESULT WINAPI game_input_v0_RegisterDeviceCallback( IGameInput_v0 *iface
         return hr;
     }
 
+    entry->callback_v3 = callback_v3;
     if (enumeration_kind == GameInputBlockingEnumeration) EnterCriticalSection( &impl->dispatch_cs );
     EnterCriticalSection( &game_input_cs );
     if (impl->callback_count >= MAX_CALLBACKS)
@@ -1372,6 +1382,13 @@ static HRESULT WINAPI game_input_v0_RegisterDeviceCallback( IGameInput_v0 *iface
     }
     LeaveCriticalSection( &game_input_cs );
     return hr;
+}
+
+static HRESULT WINAPI game_input_v0_RegisterDeviceCallback( IGameInput_v0 *iface, IGameInputDevice_v0 *device,
+        GameInputKind kind, GameInputDeviceStatus filter, GameInputEnumerationKind enumeration, void *context,
+        GameInputDeviceCallback_v0 callback, GameInputCallbackToken *token )
+{
+    return register_device_callback( iface, device, kind, filter, enumeration, context, callback, NULL, token );
 }
 
 static HRESULT WINAPI game_input_v0_RegisterSystemButtonCallback( IGameInput_v0 *iface, IGameInputDevice_v0 *device,
@@ -1422,6 +1439,17 @@ static void WINAPI game_input_v0_StopCallback( IGameInput_v0 *iface, GameInputCa
     LeaveCriticalSection( &game_input_cs );
 }
 
+static bool wait_for_callback( struct game_input *impl, uint64_t start, uint64_t timeout_us )
+{
+    uint64_t elapsed = current_timestamp() - start;
+    DWORD timeout = INFINITE;
+
+    if (elapsed >= timeout_us) return false;
+    if (timeout_us != UINT64_MAX && (timeout_us - elapsed) / 1000 < INFINITE - 1)
+        timeout = (timeout_us - elapsed + 999) / 1000;
+    return SleepConditionVariableCS( &impl->completed, &game_input_cs, timeout );
+}
+
 static bool WINAPI game_input_v0_UnregisterCallback( IGameInput_v0 *iface, GameInputCallbackToken token, uint64_t timeout_us )
 {
     struct game_input *impl = impl_from_v0_IGameInput( iface );
@@ -1440,15 +1468,7 @@ static bool WINAPI game_input_v0_UnregisterCallback( IGameInput_v0 *iface, GameI
     if ((reader = stop_reader( impl, token )))
     {
         while (reader->token == token && reader->running)
-        {
-            DWORD timeout = INFINITE;
-            uint64_t elapsed = current_timestamp() - start;
-
-            if (impl->reader_thread == GetCurrentThreadId() || elapsed >= timeout_us) break;
-            if (timeout_us != UINT64_MAX && (timeout_us - elapsed) / 1000 < INFINITE - 1)
-                timeout = (timeout_us - elapsed + 999) / 1000;
-            if (!SleepConditionVariableCS( &impl->completed, &game_input_cs, timeout )) break;
-        }
+            if (impl->reader_thread == GetCurrentThreadId() || !wait_for_callback( impl, start, timeout_us )) break;
         if (reader->token == token && !reader->running)
         {
             if (reader->device) IGameInputDevice_v0_Release( reader->device );
@@ -1456,10 +1476,20 @@ static bool WINAPI game_input_v0_UnregisterCallback( IGameInput_v0 *iface, GameI
             removed = true;
         }
     }
-    else if (!impl->callback_depth && (entry = find_callback( impl, token )))
+    else while ((entry = find_callback( impl, token )))
     {
-        device_callback_destroy( entry );
-        removed = true;
+        if (entry->thread == GetCurrentThreadId()) break; /* Use StopCallback from the callback itself. */
+        if (!entry->thread)
+        {
+            device_callback_destroy( entry );
+            removed = true;
+            break;
+        }
+        /* A timed-out v0 device unregister must leave future delivery intact.
+         * Only an unbounded drain can stop dispatch before removal. */
+        if (timeout_us == UINT64_MAX) entry->stopped = true;
+        /* Another waiter may remove this node. Look it up again after waking. */
+        if (!wait_for_callback( impl, start, timeout_us )) break;
     }
     if (removed) --impl->callback_count;
     LeaveCriticalSection( &game_input_cs );
@@ -1604,9 +1634,31 @@ static HRESULT WINAPI game_input_v3_RegisterDeviceCallback( IGameInput_v3 *iface
         GameInputKind kind, GameInputDeviceStatus filter, GameInputEnumerationKind enumeration, void *context,
         GameInputDeviceCallback_v3 callback, GameInputCallbackToken *token )
 {
-    if (!token) return E_POINTER;
-    *token = 0;
-    return unimplemented_v3( __func__, iface );
+    IGameInput_v0 *input = game_input_v0_from_v3( iface );
+    struct game_input *impl = impl_from_v0_IGameInput( input );
+    IGameInputDevice_v0 *device_v0 = NULL;
+    struct device *pad;
+    HRESULT hr;
+
+    if (token) *token = 0;
+    if (!callback || !kind || !filter) return E_INVALIDARG;
+    if (!(kind & GameInputKindGamepad) || !(filter & GameInputDeviceConnected)) return E_NOTIMPL;
+    if (device)
+    {
+        EnterCriticalSection( &game_input_cs );
+        LIST_FOR_EACH_ENTRY( pad, &impl->devices, struct device, entry )
+        {
+            if (&pad->IGameInputDevice_v3_iface != device) continue;
+            device_v0 = &pad->IGameInputDevice_v0_iface;
+            IGameInputDevice_v0_AddRef( device_v0 );
+            break;
+        }
+        LeaveCriticalSection( &game_input_cs );
+        if (!device_v0) return GAMEINPUT_E_DEVICE_DISCONNECTED;
+    }
+    hr = register_device_callback( input, device_v0, kind, filter, enumeration, context, NULL, callback, token );
+    if (device_v0) IGameInputDevice_v0_Release( device_v0 );
+    return hr;
 }
 
 static HRESULT WINAPI game_input_v3_RegisterSystemButtonCallback( IGameInput_v3 *iface, IGameInputDevice_v3 *device,
@@ -1627,13 +1679,12 @@ static HRESULT WINAPI game_input_v3_RegisterKeyboardLayoutCallback( IGameInput_v
 
 static void WINAPI game_input_v3_StopCallback( IGameInput_v3 *iface, GameInputCallbackToken token )
 {
-    unimplemented_v3( __func__, iface );
+    game_input_v0_StopCallback( game_input_v0_from_v3( iface ), token );
 }
 
 static bool WINAPI game_input_v3_UnregisterCallback( IGameInput_v3 *iface, GameInputCallbackToken token )
 {
-    unimplemented_v3( __func__, iface );
-    return false;
+    return game_input_v0_UnregisterCallback( game_input_v0_from_v3( iface ), token, UINT64_MAX );
 }
 
 static HRESULT WINAPI game_input_v3_CreateDispatcher( IGameInput_v3 *iface, IGameInputDispatcher **dispatcher )
@@ -1784,13 +1835,11 @@ static void WINAPI device_query_cb( HDEVQUERY devquery, void *context, const DEV
         old_status = device->status;
         device->status = new_status;
         if (!add) list_remove( &device->entry );
-        ++impl->callback_depth;
         LIST_FOR_EACH_ENTRY( entry, &impl->callbacks, struct device_callback, entry )
         {
             if (entry->token > last_token) break; /* Registered reentrantly by a callback above. */
-            device_callback_notify( entry, &device->IGameInputDevice_v0_iface, GameInputKindGamepad, new_status, old_status );
+            device_callback_notify( entry, device, &impl->completed, new_status, old_status );
         }
-        --impl->callback_depth;
         if (add && impl->reader_count) SetEvent( impl->report_event );
         if (!add) IGameInputDevice_v0_Release( &device->IGameInputDevice_v0_iface );
         break;

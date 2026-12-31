@@ -1,5 +1,6 @@
 MODULE    = bcp47langs.dll
 IMPORTLIB = bcp47langs
+IMPORTS   = shlwapi xmllite combase
 
 SOURCES = \
 	main.c

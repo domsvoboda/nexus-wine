@@ -52,7 +52,7 @@
 2538 stub -noname LayoutCompleted  # NtUserLayoutCompleted
 2539 stub -noname HidePointerContactVisualization  # NtUserHidePointerContactVisualization
 2540 stub -noname SetCancelRotationDelayHintWindow  # NtUserSetCancelRotationDelayHintWindow
-2541 stub -noname GetQueueStatusReadonly  # NtUserGetQueueStatusReadonly
+2541 stdcall -noname GetQueueStatusReadonly(long) NtUserGetQueueStatusReadonly
 2542 stub SetCoveredWindowStates  # NtUserSetCoveredWindowStates
 
 2544 stub -noname EnableTouchPad  # NtUserEnableTouchPad
@@ -85,7 +85,7 @@
 2571 stub SetCoreWindow  # NtUserSetCoreWindow
 2572 stub @
 2573 stub @
-2574 stub @
+2574 stdcall -noname IsShellManagedWindow(long)
 2575 stub @
 2576 stub -noname SetCoreWindowPartner  # NtUserSetCoreWindowPartner
 
@@ -696,7 +696,7 @@
 @ stdcall GetUserObjectSecurity(long ptr ptr long ptr)
 # @ stub GetWinStationInfo
 @ stdcall GetWindow(long long)
-# @ stub GetWindowBand
+3000 stdcall GetWindowBand(long ptr)  # Keep the existing Wine export ordinals stable.
 # @ stub GetWindowCompositionAttribute
 # @ stub GetWindowCompositionInfo
 @ stdcall GetWindowContextHelpId(long) NtUserGetWindowContextHelpId
@@ -785,7 +785,6 @@
 @ stdcall IsGUIThread(long)
 @ stdcall IsHungAppWindow(long)
 @ stdcall IsIconic(long)
-# @ stub IsImmersiveProcess
 # @ stub IsInDesktopWindowBand
 @ stdcall IsMenu(long)
 @ stdcall IsMouseInPointerEnabled() NtUserIsMouseInPointerEnabled
@@ -804,7 +803,7 @@
 @ stdcall IsWindow(long)
 @ stdcall IsWindowArranged(long)
 @ stdcall IsWindowEnabled(long)
-# @ stub IsWindowInDestroy
+3002 stdcall IsWindowInDestroy(long)
 @ stdcall IsWindowRedirectedForPrint(long)
 @ stdcall IsWindowUnicode(long)
 @ stdcall IsWindowVisible(long)
@@ -1230,3 +1229,5 @@
 @ varargs wsprintfW(wstr wstr)
 @ stdcall wvsprintfA(ptr str ptr)
 @ stdcall wvsprintfW(ptr wstr ptr)
+
+@ stdcall IsImmersiveProcess(ptr)

@@ -875,6 +875,21 @@ DWORD WINAPI NtUserGetQueueStatus( UINT flags )
     return ret;
 }
 
+DWORD WINAPI NtUserGetQueueStatusReadonly( UINT flags )
+{
+    UINT wake_bits, changed_bits;
+
+    if (flags & ~(QS_ALLINPUT | QS_ALLPOSTMESSAGE | QS_SMRESULT))
+    {
+        RtlSetLastWin32Error( ERROR_INVALID_FLAGS );
+        return 0;
+    }
+
+    check_for_events( flags );
+    if (!get_shared_queue_bits( &wake_bits, &changed_bits )) return 0;
+    return MAKELONG( changed_bits & flags, wake_bits & flags );
+}
+
 /*******************************************************************
  *           NtUserGetThreadInfo (win32u.@)
  */

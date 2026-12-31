@@ -1,8 +1,9 @@
 MODULE  = windows.applicationmodel.dll
-IMPORTS = combase kernelbase ole32 xmllite bcrypt advapi32
+IMPORTS = combase kernelbase ole32 oleaut32 xmllite bcrypt advapi32
 
 SOURCES = \
 	classes.idl \
+	coreapplication.c \
 	designmode.c \
 	main.c \
 	package.c

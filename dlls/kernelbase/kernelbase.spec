@@ -1830,3 +1830,4 @@
 @ stdcall lstrlenW(wstr) KERNELBASE_lstrlenW
 # @ stub time
 # @ stub wprintf
+@ stdcall __wine_current_package_has_full_trust_entry()

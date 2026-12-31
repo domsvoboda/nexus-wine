@@ -1773,3 +1773,6 @@
 @ cdecl wine_get_host_version(ptr ptr)
 
 @ stdcall -private __wine_set_pending_shutdown_event(long)
+
+@ stdcall RtlGetAppContainerNamedObjectPath(long ptr long ptr)
+@ stdcall -arch=win64 RtlSubscribeWnfStateChangeNotification(ptr int64 long ptr ptr ptr long long)

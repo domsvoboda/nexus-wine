@@ -41,6 +41,22 @@
 WINE_DEFAULT_DEBUG_CHANNEL(ntdll);
 WINE_DECLARE_DEBUG_CHANNEL(debugstr);
 
+#ifdef _WIN64
+/* There is no WNF event source in this runtime. Report the unsupported
+ * subscription to callers without allocating a handle or firing callbacks. */
+NTSTATUS WINAPI RtlSubscribeWnfStateChangeNotification( void **subscription, ULONGLONG state_name,
+        ULONG change_stamp, void *callback, void *context, const void *type_id,
+        ULONG serialization_group, ULONG flags )
+{
+    if (!subscription) return STATUS_INVALID_PARAMETER;
+    *subscription = NULL;
+    if (!callback) return STATUS_INVALID_PARAMETER;
+    WARN( "WNF subscription %s stamp %lu context %p type %p group %lu flags %#lx unsupported\n",
+          wine_dbgstr_longlong( state_name ), change_stamp, context, type_id, serialization_group, flags );
+    return STATUS_NOT_SUPPORTED;
+}
+#endif
+
 
 static LONG WINAPI debug_exception_handler( EXCEPTION_POINTERS *eptr )
 {

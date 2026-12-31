@@ -7,5 +7,6 @@ SOURCES = \
 	plugplay.idl \
 	security.c \
 	service.c \
+	service_wait.c \
 	svcctl.idl \
 	trace.c

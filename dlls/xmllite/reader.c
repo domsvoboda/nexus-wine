@@ -951,6 +951,8 @@ static int readerinput_get_convlen(xmlreaderinput *readerinput)
 
     if (readerinput->buffer->code_page == CP_UTF8)
         len = readerinput_get_utf8_convlen(readerinput);
+    else if (readerinput->buffer->code_page == 1200)
+        len = buffer->cur + ((buffer->written - buffer->cur) & ~1);
     else
         len = buffer->written;
 
@@ -968,10 +970,11 @@ static void readerinput_shrinkraw(xmlreaderinput *readerinput, int len)
     if (len == -1)
         len = readerinput_get_convlen(readerinput);
 
-    assert(len >= 0);
-    memmove(buffer->data, buffer->data + buffer->cur + (buffer->written - len), len);
-    /* everything below cur is lost too */
+    assert(len >= 0 && len <= buffer->written - buffer->cur);
+    /* Keep only the unconverted suffix (for example one byte of a UTF-16 code unit). */
     buffer->written -= len + buffer->cur;
+    if (buffer->written)
+        memmove(buffer->data, buffer->data + buffer->cur + len, buffer->written);
     /* after this point we don't need cur offset really,
        it's used only to mark where actual data begins when first chunk is read */
     buffer->cur = 0;
@@ -1092,10 +1095,9 @@ static HRESULT reader_more(xmlreader *reader)
         MultiByteToWideChar(cp, 0, src->data + src->cur, len, ptr, dest_len);
         ptr[dest_len] = 0;
         dest->written += dest_len*sizeof(WCHAR);
-        /* get rid of processed data */
-        readerinput_shrinkraw(readerinput, len);
     }
 
+    readerinput_shrinkraw(readerinput, len);
     fixup_buffer_cr(dest, prev_len);
     return hr;
 }
@@ -2626,6 +2628,11 @@ static HRESULT reader_parse_nextnode(xmlreader *reader)
                 WARN("found garbage in the end of XML\n");
                 return WC_E_SYNTAX;
             }
+
+            /* A split UTF-16 code unit is retained across refills. Do not
+             * accept the document if the stream ended before its other byte. */
+            if (reader->input->buffer->code_page == 1200 && reader->input->buffer->encoded.written)
+                return reader->input->pending ? E_PENDING : WC_E_XMLCHARACTER;
 
             reader->instate = XmlReadInState_Eof;
             reader->state = XmlReadState_EndOfFile;

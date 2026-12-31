@@ -4389,6 +4389,23 @@ UINT win_set_flags( HWND hwnd, UINT set_mask, UINT clear_mask )
     return ret;
 }
 
+static BOOL is_window_in_destroy( HWND hwnd )
+{
+    WND *win = get_win_ptr( hwnd );
+    BOOL result;
+
+    if (win == WND_DESKTOP) return FALSE;
+    if (!win || win == WND_OTHER_PROCESS)
+    {
+        /* Wine's WND flags are process-local, unlike the native shared record. */
+        RtlSetLastWin32Error( win && is_window( hwnd ) ? ERROR_NOT_SUPPORTED : ERROR_INVALID_WINDOW_HANDLE );
+        return FALSE;
+    }
+    result = !!(win->flags & WIN_IN_DESTROY);
+    release_win_ptr( win );
+    return result;
+}
+
 /*******************************************************************
  *         can_activate_window
  *
@@ -5326,6 +5343,8 @@ static void send_destroy_message( HWND hwnd, BOOL winevent )
 {
     GUITHREADINFO info;
 
+    /* Descendant windows reach this path without their own DestroyWindow call. */
+    win_set_flags( hwnd, WIN_IN_DESTROY, 0 );
     info.cbSize = sizeof(info);
     if (NtUserGetGUIThreadInfo( GetCurrentThreadId(), &info ))
     {
@@ -5401,6 +5420,8 @@ LRESULT destroy_window( HWND hwnd )
 
     TRACE( "%p\n", hwnd );
 
+    /* Includes failed creation and asynchronous thread-owned teardown. */
+    win_set_flags( hwnd, WIN_IN_DESTROY, 0 );
     unregister_imm_window( hwnd );
 
     /* free child windows */
@@ -5482,6 +5503,7 @@ static BOOL user_destroy_window( HWND hwnd, BOOL winevent )
 
     if (call_hooks( WH_CBT, HCBT_DESTROYWND, (WPARAM)hwnd, 0, 0 )) return FALSE;
 
+    win_set_flags( hwnd, WIN_IN_DESTROY, 0 );
     if (is_menu_active() == hwnd) NtUserEndMenu();
 
     is_child = (get_window_long( hwnd, GWL_STYLE ) & WS_CHILD) != 0;
@@ -6292,6 +6314,9 @@ ULONG_PTR WINAPI NtUserCallHwnd( HWND hwnd, DWORD code )
 
     case NtUserCallHwnd_IsWindowEnabled:
         return is_window_enabled( hwnd );
+
+    case NtUserCallHwnd_IsWindowInDestroy:
+        return is_window_in_destroy( hwnd );
 
     case NtUserCallHwnd_IsWindowUnicode:
         return is_window_unicode( hwnd );

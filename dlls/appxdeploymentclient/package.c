@@ -18,6 +18,8 @@
  */
 
 #include "private.h"
+#include "roapi.h"
+#include "../windows.applicationmodel/nexus_package_query.h"
 #include "wine/debug.h"
 
 WINE_DEFAULT_DEBUG_CHANNEL(appx);
@@ -266,8 +268,48 @@ static HRESULT WINAPI package_manager2_FindPackagesWithPackageTypes( IPackageMan
 static HRESULT WINAPI package_manager2_FindPackagesByUserSecurityIdWithPackageTypes( IPackageManager2 *iface, HSTRING sid,
     PackageTypes types, IIterable_Package **packages )
 {
-    FIXME( "iface %p, sid %s, types %d, packages %p stub!\n", iface, debugstr_hstring(sid), types, packages );
-    return E_NOTIMPL;
+    static const WCHAR package_class[] = L"Windows.ApplicationModel.Package";
+    IActivationFactory *factory = NULL;
+    INexusPackageQuery *query = NULL;
+    HSTRING_HEADER header;
+    HSTRING class_name = NULL;
+    const WCHAR *sid_buffer = NULL;
+    UINT32 sid_length = 0;
+    HRESULT hr;
+
+    TRACE( "iface %p, sid %s, types %d, packages %p.\n", iface, debugstr_hstring(sid), types, packages );
+
+    if (!packages) return E_POINTER;
+    *packages = NULL;
+
+    /* The SID is validated inside the owner-side query. Bridge the HSTRING
+     * without truncating it: reject an embedded NUL so a malformed value can
+     * never be silently reinterpreted as a different (e.g. empty) SID. */
+    if (sid)
+    {
+        sid_buffer = WindowsGetStringRawBuffer( sid, &sid_length );
+        if (sid_buffer)
+        {
+            UINT32 i;
+            for (i = 0; i < sid_length; ++i) if (!sid_buffer[i]) return E_INVALIDARG;
+        }
+    }
+
+    hr = WindowsCreateStringReference( package_class, ARRAY_SIZE(package_class) - 1, &header, &class_name );
+    if (FAILED(hr)) return hr;
+    hr = RoGetActivationFactory( class_name, &IID_IActivationFactory, (void **)&factory );
+    if (FAILED(hr)) return hr;
+
+    hr = IActivationFactory_QueryInterface( factory, &IID_INexusPackageQuery, (void **)&query );
+    IActivationFactory_Release( factory );
+    /* A windows.applicationmodel without this Wine extension is an honest
+     * unsupported feature, never a fabricated empty enumeration. */
+    if (hr == E_NOINTERFACE) return E_NOTIMPL;
+    if (FAILED(hr)) return hr;
+
+    hr = query->lpVtbl->FindByTypes( query, sid_buffer, types, packages );
+    query->lpVtbl->Release( query );
+    return hr;
 }
 
 static HRESULT WINAPI package_manager2_FindPackagesByNamePublisherWithPackageTypes( IPackageManager2 *iface, HSTRING name, HSTRING publisher,
