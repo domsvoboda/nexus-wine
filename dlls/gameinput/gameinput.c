@@ -1980,9 +1980,7 @@ static bool WINAPI game_input_v3_UnregisterCallback( IGameInput_v3 *iface, GameI
 
 static HRESULT WINAPI game_input_v3_CreateDispatcher( IGameInput_v3 *iface, IGameInputDispatcher **dispatcher )
 {
-    if (!dispatcher) return E_POINTER;
-    *dispatcher = NULL;
-    return unimplemented_v3( __func__, iface );
+    return game_input_v0_CreateDispatcher( game_input_v0_from_v3( iface ), dispatcher );
 }
 
 static HRESULT WINAPI game_input_v3_FindDeviceFromId( IGameInput_v3 *iface, const APP_LOCAL_DEVICE_ID *value,
