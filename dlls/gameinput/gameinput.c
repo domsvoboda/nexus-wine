@@ -541,21 +541,16 @@ struct device_callback
 };
 
 static void device_callback_notify( struct device_callback *entry, struct device *device, CONDITION_VARIABLE *completed,
-                                    GameInputDeviceStatus new_status, GameInputDeviceStatus old_status )
+                                    GameInputDeviceStatus new_status, GameInputDeviceStatus old_status, uint64_t stamp )
 {
-    if (entry->stopped || entry->pending) return;
-    if (entry->device && entry->device != &device->IGameInputDevice_v0_iface) return;
-    if (!(entry->input_kind & GameInputKindGamepad)) return;
-    if (!(entry->status_filter & (new_status ^ old_status))) return;
-
     /* dispatch_cs serializes device changes and enumeration. Keep this list node
      * alive while user code runs, but allow other threads to stop the callback. */
     entry->thread = GetCurrentThreadId();
     LeaveCriticalSection( &game_input_cs );
     if (entry->callback_v3)
-        entry->callback_v3( entry->token, entry->context, &device->IGameInputDevice_v3_iface, current_timestamp(), new_status, old_status );
+        entry->callback_v3( entry->token, entry->context, &device->IGameInputDevice_v3_iface, stamp, new_status, old_status );
     else
-        entry->callback( entry->token, entry->context, &device->IGameInputDevice_v0_iface, current_timestamp(), new_status, old_status );
+        entry->callback( entry->token, entry->context, &device->IGameInputDevice_v0_iface, stamp, new_status, old_status );
     EnterCriticalSection( &game_input_cs );
     entry->thread = 0;
     WakeAllConditionVariable( completed );
@@ -595,6 +590,17 @@ struct reading_callback
     ULONGLONG start;
 };
 
+struct input_notification
+{
+    struct list entry;
+    IGameInputReading_v0 *reading;
+    bool overrun;
+    struct device *device;
+    GameInputCallbackToken token;
+    GameInputDeviceStatus current, previous;
+    uint64_t stamp;
+};
+
 struct game_input
 {
     IGameInput_v0 IGameInput_v0_iface;
@@ -615,9 +621,45 @@ struct game_input
     ULONGLONG cursor;
     bool dispatching;
     DWORD reader_thread;
+    IGameInputDispatcher IGameInputDispatcher_iface;
+    ULONG dispatcher_refs;
+    HANDLE dispatch_event;
+    struct list notifications;
 };
 
 static GameInputCallbackToken next_callback_token;
+
+static HANDLE work_event( struct game_input *impl )
+{
+    return impl->dispatcher_refs ? impl->dispatch_event : impl->report_event;
+}
+
+static void release_notification( struct input_notification *item )
+{
+    if (item->reading) IGameInputReading_v0_Release( item->reading );
+    else IGameInputDevice_v0_Release( &item->device->IGameInputDevice_v0_iface );
+    free( item );
+}
+
+/* Token zero denotes shared readings. They are filtered at delivery, and
+ * only discarded as a group when the last reader stops. */
+static void discard_notifications( struct game_input *impl, GameInputCallbackToken token )
+{
+    struct input_notification *item, *next;
+
+    if (!impl->dispatch_event) return;
+    LIST_FOR_EACH_ENTRY_SAFE( item, next, &impl->notifications, struct input_notification, entry )
+    {
+        if (item->token != token) continue;
+        list_remove( &item->entry );
+        release_notification( item );
+    }
+    if (impl->dispatcher_refs && list_empty( &impl->notifications ))
+    {
+        ResetEvent( impl->dispatch_event );
+        if (impl->reader_count && xinput_watch_reports( impl->dispatch_event ) > impl->cursor) SetEvent( impl->dispatch_event );
+    }
+}
 
 static struct game_input *impl_from_v0_IGameInput( IGameInput_v0 *iface )
 {
@@ -686,6 +728,15 @@ static ULONG WINAPI game_input_v0_Release( IGameInput_v0 *iface )
             CloseThreadpoolWait( impl->report_wait );
         }
         if (impl->report_event) CloseHandle( impl->report_event );
+        if (impl->dispatch_event)
+        {
+            while ((ptr = list_head( &impl->notifications )))
+            {
+                list_remove( ptr );
+                release_notification( LIST_ENTRY( ptr, struct input_notification, entry ) );
+            }
+            CloseHandle( impl->dispatch_event );
+        }
         for (i = 0; i < MAX_CALLBACKS; ++i)
             if (impl->readers[i].device) IGameInputDevice_v0_Release( impl->readers[i].device );
         DeleteCriticalSection( &impl->dispatch_cs );
@@ -1171,53 +1222,137 @@ static void dispatch_reading( struct game_input *impl, struct gamepad_reading *r
     }
 }
 
+static struct device_callback *find_callback( struct game_input *impl, GameInputCallbackToken token );
+
+static bool notifications_pending( struct game_input *impl )
+{
+    return impl->dispatch_event && !list_empty( &impl->notifications );
+}
+
+static HRESULT next_report( struct game_input *impl, ULONGLONG fence, bool *overrun, IGameInputReading_v0 **reading )
+{
+    HRESULT hr;
+
+    hr = get_gamepad_reading( &impl->IGameInput_v0_iface, GameInputKindGamepad, NULL, false,
+                              impl->cursor, false, overrun, reading );
+    if (FAILED(hr)) return hr;
+    if (reading_from_iface( *reading )->serial > fence)
+    {
+        IGameInputReading_v0_Release( *reading );
+        return GAMEINPUT_E_READING_NOT_FOUND;
+    }
+    impl->cursor = reading_from_iface( *reading )->serial;
+    return S_OK;
+}
+
+/* Only materialize the bounded history preceding a device transition. A
+ * disconnect can remove the path before the application next calls Dispatch. */
+static HRESULT queue_prior_reports( struct game_input *impl )
+{
+    struct input_notification *item;
+    ULONGLONG fence;
+    HRESULT hr;
+
+    if (!impl->reader_count || (!impl->dispatcher_refs && !notifications_pending( impl ))) return S_OK;
+    fence = xinput_watch_reports( work_event( impl ) );
+    while (impl->cursor < fence)
+    {
+        if (!(item = calloc( 1, sizeof(*item) ))) return E_OUTOFMEMORY;
+        if (FAILED(hr = next_report( impl, fence, &item->overrun, &item->reading )))
+        {
+            free( item );
+            return hr == GAMEINPUT_E_READING_NOT_FOUND ? S_OK : hr;
+        }
+        list_add_tail( &impl->notifications, &item->entry );
+        SetEvent( work_event( impl ) );
+    }
+    return S_OK;
+}
+
+/* Both dispatch modes consume the same notification FIFO and XInput history.
+ * dispatch_cs serializes callback delivery; game_input_cs protects the queue. */
+static bool dispatch_work( struct game_input *impl, bool manual, uint64_t quota_us )
+{
+    uint64_t start = manual ? current_timestamp() : 0;
+    ULONGLONG fence, observed;
+    unsigned int budget = 64;
+    bool more;
+
+    if (impl->dispatching || manual != !!impl->dispatcher_refs) return false;
+    impl->dispatching = true;
+    /* A report arriving while we scan multiple devices must not overtake a
+     * report for a device already scanned. New arrivals get another pass. */
+    observed = fence = impl->reader_count ? xinput_watch_reports( work_event( impl ) ) : 0;
+    while (impl->refcount > 1 && manual == !!impl->dispatcher_refs)
+    {
+        if (notifications_pending( impl ))
+        {
+            struct input_notification *item = LIST_ENTRY( list_head( &impl->notifications ), struct input_notification, entry );
+            struct device_callback *entry;
+
+            list_remove( &item->entry );
+            if (item->reading) dispatch_reading( impl, reading_from_iface( item->reading ), item->overrun );
+            else if ((entry = find_callback( impl, item->token )) && !entry->stopped)
+                device_callback_notify( entry, item->device, &impl->completed, item->current, item->previous, item->stamp );
+            release_notification( item );
+        }
+        else if (impl->reader_count && impl->cursor < fence)
+        {
+            IGameInputReading_v0 *reading;
+            bool overrun = false;
+
+            if (FAILED(next_report( impl, fence, &overrun, &reading )))
+            {
+                fence = 0;
+                break;
+            }
+            dispatch_reading( impl, reading_from_iface( reading ), overrun );
+            IGameInputReading_v0_Release( reading );
+        }
+        else break;
+        if (manual ? current_timestamp() - start >= quota_us : !--budget) break;
+    }
+    impl->dispatching = false;
+    more = notifications_pending( impl ) || (impl->reader_count && impl->cursor < fence);
+    if (manual && impl->dispatcher_refs && !more)
+    {
+        /* Discard wakeups for work consumed reentrantly. Reset before sampling
+         * again so a racing XInput report cannot lose its wakeup. */
+        ResetEvent( impl->dispatch_event );
+        if (impl->reader_count && xinput_watch_reports( impl->dispatch_event ) > max( observed, impl->cursor )) more = true;
+    }
+    if (more) SetEvent( work_event( impl ) );
+    if (!impl->dispatcher_refs && (impl->reader_count || more) && impl->refcount > 1)
+        SetThreadpoolWait( impl->report_wait, impl->report_event, NULL );
+    return more;
+}
+
 static void CALLBACK reports_ready( TP_CALLBACK_INSTANCE *instance, void *context, TP_WAIT *wait, TP_WAIT_RESULT result )
 {
     struct game_input *impl = context;
-    unsigned int budget = 64;
-    ULONGLONG fence;
 
     EnterCriticalSection( &game_input_cs );
-    if (game_input != impl || !impl->reader_count || impl->dispatching)
+    if (game_input != impl || impl->dispatcher_refs || impl->dispatching)
     {
         LeaveCriticalSection( &game_input_cs );
         return;
     }
-    impl->dispatching = true;
     ++impl->refcount;
     LeaveCriticalSection( &game_input_cs );
     DisassociateCurrentThreadFromCallback( instance ); /* May release the final reference below. */
     EnterCriticalSection( &impl->dispatch_cs );
     EnterCriticalSection( &game_input_cs );
-    /* A report arriving while we scan multiple devices must not overtake a
-     * report for a device already scanned. The event schedules another pass. */
-    fence = impl->reader_count ? xinput_watch_reports( impl->report_event ) : 0;
-    while (impl->reader_count && impl->refcount > 1 && impl->cursor < fence && budget)
-    {
-        IGameInputReading_v0 *reading;
-        bool overrun = false;
-
-        if (FAILED(get_gamepad_reading( &impl->IGameInput_v0_iface, GameInputKindGamepad, NULL, false,
-                                        impl->cursor, false, &overrun, &reading ))) break;
-        if (reading_from_iface( reading )->serial > fence)
-        {
-            IGameInputReading_v0_Release( reading );
-            break;
-        }
-        impl->cursor = reading_from_iface( reading )->serial;
-        dispatch_reading( impl, reading_from_iface( reading ), overrun );
-        IGameInputReading_v0_Release( reading );
-        --budget;
-    }
-    impl->dispatching = false;
-    if (impl->reader_count && impl->refcount > 1)
-    {
-        if (!budget) SetEvent( impl->report_event );
-        SetThreadpoolWait( wait, impl->report_event, NULL );
-    }
+    dispatch_work( impl, false, 0 );
     LeaveCriticalSection( &game_input_cs );
     LeaveCriticalSection( &impl->dispatch_cs );
     IGameInput_v0_Release( &impl->IGameInput_v0_iface );
+}
+
+static HRESULT ensure_worker( struct game_input *impl )
+{
+    if (!impl->report_event && !(impl->report_event = CreateEventW( NULL, FALSE, FALSE, NULL ))) return HRESULT_FROM_WIN32( GetLastError() );
+    if (!impl->report_wait && !(impl->report_wait = CreateThreadpoolWait( reports_ready, impl, NULL ))) return HRESULT_FROM_WIN32( GetLastError() );
+    return S_OK;
 }
 
 static HRESULT WINAPI game_input_v0_RegisterReadingCallback( IGameInput_v0 *iface, IGameInputDevice_v0 *device, GameInputKind input_kind, float analog_threshold,
@@ -1234,8 +1369,7 @@ static HRESULT WINAPI game_input_v0_RegisterReadingCallback( IGameInput_v0 *ifac
     if (!(input_kind & GameInputKindGamepad)) return E_NOTIMPL;
     EnterCriticalSection( &game_input_cs );
     if (impl->callback_count >= MAX_CALLBACKS) hr = HRESULT_FROM_WIN32( ERROR_NO_SYSTEM_RESOURCES );
-    else if (!impl->report_event && !(impl->report_event = CreateEventW( NULL, FALSE, FALSE, NULL ))) hr = HRESULT_FROM_WIN32( GetLastError() );
-    else if (!impl->report_wait && !(impl->report_wait = CreateThreadpoolWait( reports_ready, impl, NULL ))) hr = HRESULT_FROM_WIN32( GetLastError() );
+    else hr = ensure_worker( impl );
     if (FAILED(hr)) goto done;
 
     for (i = 0; i < MAX_CALLBACKS && impl->readers[i].token; ++i) {}
@@ -1247,7 +1381,7 @@ static HRESULT WINAPI game_input_v0_RegisterReadingCallback( IGameInput_v0 *ifac
     entry->token = ++next_callback_token;
     if (!entry->token) entry->token = ++next_callback_token;
     if (token) *token = entry->token;
-    entry->start = xinput_watch_reports( impl->report_event );
+    entry->start = xinput_watch_reports( work_event( impl ) );
     /* A registration observes changes only, not a held button or a replay of
      * the backlog accumulated for another registration. */
     LIST_FOR_EACH_ENTRY( pad, &impl->devices, struct device, entry )
@@ -1267,7 +1401,7 @@ static HRESULT WINAPI game_input_v0_RegisterReadingCallback( IGameInput_v0 *ifac
     if (!impl->reader_count++)
     {
         impl->cursor = entry->start;
-        if (!impl->dispatching) SetThreadpoolWait( impl->report_wait, impl->report_event, NULL );
+        if (!impl->dispatching && !impl->dispatcher_refs) SetThreadpoolWait( impl->report_wait, impl->report_event, NULL );
     }
 done:
     LeaveCriticalSection( &game_input_cs );
@@ -1283,12 +1417,41 @@ static struct device_callback *find_callback( struct game_input *impl, GameInput
     return NULL;
 }
 
-static void enumerate_callback_devices( struct game_input *impl, struct device_callback *entry )
+/* Snapshot the transition, not the registration pointer: a client can
+ * unregister before it next calls Dispatch. Blocking enumeration stays inline. */
+static HRESULT notify_device( struct game_input *impl, struct device_callback *entry, struct device *device,
+                              GameInputDeviceStatus current, GameInputDeviceStatus previous, bool blocking )
+{
+    struct input_notification *item;
+
+    if (entry->stopped || entry->pending || (entry->device && entry->device != &device->IGameInputDevice_v0_iface) ||
+        !(entry->input_kind & GameInputKindGamepad) || !(entry->status_filter & (current ^ previous))) return S_OK;
+    if (blocking || (!impl->dispatcher_refs && !notifications_pending( impl )))
+    {
+        device_callback_notify( entry, device, &impl->completed, current, previous, current_timestamp() );
+        return S_OK;
+    }
+    if (!(item = calloc( 1, sizeof(*item) ))) return E_OUTOFMEMORY;
+    item->device = device;
+    IGameInputDevice_v0_AddRef( &device->IGameInputDevice_v0_iface );
+    item->token = entry->token;
+    item->current = current;
+    item->previous = previous;
+    item->stamp = current_timestamp();
+    list_add_tail( &impl->notifications, &item->entry );
+    SetEvent( work_event( impl ) );
+    return S_OK;
+}
+
+static HRESULT enumerate_callback_devices( struct game_input *impl, struct device_callback *entry, bool blocking )
 {
     struct device *device;
+    HRESULT hr;
 
+    if (!blocking && FAILED(hr = queue_prior_reports( impl ))) return hr;
     LIST_FOR_EACH_ENTRY( device, &impl->devices, struct device, entry )
-        device_callback_notify( entry, device, &impl->completed, device->status, GameInputDeviceNoStatus );
+        if (FAILED(hr = notify_device( impl, entry, device, device->status, GameInputDeviceNoStatus, blocking ))) return hr;
+    return S_OK;
 }
 
 struct callback_enumeration
@@ -1308,7 +1471,7 @@ static void CALLBACK enumerate_devices_async( TP_CALLBACK_INSTANCE *instance, vo
     if ((entry = find_callback( impl, enumeration->token )))
     {
         entry->pending = false;
-        enumerate_callback_devices( impl, entry );
+        if (FAILED(enumerate_callback_devices( impl, entry, false ))) ERR( "Failed to queue device enumeration.\n" );
     }
     LeaveCriticalSection( &game_input_cs );
     LeaveCriticalSection( &impl->dispatch_cs );
@@ -1355,7 +1518,18 @@ static HRESULT register_device_callback( IGameInput_v0 *iface, IGameInputDevice_
     if (!entry->token) entry->token = ++next_callback_token;
     list_add_tail( &impl->callbacks, &entry->entry );
     if (token) *token = entry->token;
-    if (enumeration)
+    if (enumeration && impl->dispatcher_refs)
+    {
+        free( enumeration );
+        if (FAILED(hr = enumerate_callback_devices( impl, entry, false )))
+        {
+            discard_notifications( impl, entry->token );
+            --impl->callback_count;
+            device_callback_destroy( entry );
+            if (token) *token = 0;
+        }
+    }
+    else if (enumeration)
     {
         enumeration->impl = impl;
         enumeration->token = entry->token;
@@ -1374,7 +1548,7 @@ static HRESULT register_device_callback( IGameInput_v0 *iface, IGameInputDevice_
     else if (enumeration_kind == GameInputBlockingEnumeration)
     {
         ++impl->refcount;
-        enumerate_callback_devices( impl, entry );
+        enumerate_callback_devices( impl, entry, true );
         LeaveCriticalSection( &game_input_cs );
         LeaveCriticalSection( &impl->dispatch_cs );
         IGameInput_v0_Release( iface );
@@ -1420,7 +1594,8 @@ static struct reading_callback *stop_reader( struct game_input *impl, GameInputC
         if (!entry->stopped && !--impl->reader_count)
         {
             xinput_watch_reports( NULL );
-            SetThreadpoolWait( impl->report_wait, NULL, NULL );
+            discard_notifications( impl, 0 );
+            if (!notifications_pending( impl )) SetThreadpoolWait( impl->report_wait, NULL, NULL );
         }
         entry->stopped = true;
         return entry;
@@ -1434,7 +1609,11 @@ static void WINAPI game_input_v0_StopCallback( IGameInput_v0 *iface, GameInputCa
     struct device_callback *entry;
 
     EnterCriticalSection( &game_input_cs );
-    if ((entry = find_callback( impl, token ))) entry->stopped = true;
+    if ((entry = find_callback( impl, token )))
+    {
+        entry->stopped = true;
+        discard_notifications( impl, token );
+    }
     else stop_reader( impl, token );
     LeaveCriticalSection( &game_input_cs );
 }
@@ -1481,6 +1660,7 @@ static bool WINAPI game_input_v0_UnregisterCallback( IGameInput_v0 *iface, GameI
         if (entry->thread == GetCurrentThreadId()) break; /* Use StopCallback from the callback itself. */
         if (!entry->thread)
         {
+            discard_notifications( impl, token );
             device_callback_destroy( entry );
             removed = true;
             break;
@@ -1496,10 +1676,121 @@ static bool WINAPI game_input_v0_UnregisterCallback( IGameInput_v0 *iface, GameI
     return removed;
 }
 
+static struct game_input *impl_from_dispatcher( IGameInputDispatcher *iface )
+{
+    return CONTAINING_RECORD( iface, struct game_input, IGameInputDispatcher_iface );
+}
+
+static HRESULT WINAPI dispatcher_QueryInterface( IGameInputDispatcher *iface, REFIID iid, void **out )
+{
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!iid) return E_INVALIDARG;
+    if (!IsEqualGUID( iid, &IID_IUnknown ) && !IsEqualGUID( iid, &IID_IGameInputDispatcher )) return E_NOINTERFACE;
+    IGameInputDispatcher_AddRef( iface );
+    *out = iface;
+    return S_OK;
+}
+
+static ULONG WINAPI dispatcher_AddRef( IGameInputDispatcher *iface )
+{
+    struct game_input *impl = impl_from_dispatcher( iface );
+    ULONG refs;
+
+    EnterCriticalSection( &game_input_cs );
+    refs = ++impl->dispatcher_refs;
+    LeaveCriticalSection( &game_input_cs );
+    return refs;
+}
+
+static ULONG WINAPI dispatcher_Release( IGameInputDispatcher *iface )
+{
+    struct game_input *impl = impl_from_dispatcher( iface );
+    ULONG refs;
+
+    EnterCriticalSection( &game_input_cs );
+    if (!(refs = --impl->dispatcher_refs))
+    {
+        if (impl->reader_count) xinput_watch_reports( impl->report_event );
+        if (impl->reader_count || notifications_pending( impl ))
+        {
+            SetEvent( impl->report_event );
+            if (!impl->dispatching) SetThreadpoolWait( impl->report_wait, impl->report_event, NULL );
+        }
+        ResetEvent( impl->dispatch_event );
+    }
+    LeaveCriticalSection( &game_input_cs );
+    if (!refs) IGameInput_v0_Release( &impl->IGameInput_v0_iface );
+    return refs;
+}
+
+static bool WINAPI dispatcher_Dispatch( IGameInputDispatcher *iface, uint64_t quota_us )
+{
+    struct game_input *impl = impl_from_dispatcher( iface );
+    bool more;
+
+    IGameInput_v0_AddRef( &impl->IGameInput_v0_iface );
+    EnterCriticalSection( &impl->dispatch_cs );
+    EnterCriticalSection( &game_input_cs );
+    more = dispatch_work( impl, true, quota_us );
+    LeaveCriticalSection( &game_input_cs );
+    LeaveCriticalSection( &impl->dispatch_cs );
+    IGameInput_v0_Release( &impl->IGameInput_v0_iface );
+    return more;
+}
+
+static HRESULT WINAPI dispatcher_OpenWaitHandle( IGameInputDispatcher *iface, HANDLE *out )
+{
+    HANDLE process = GetCurrentProcess();
+    HANDLE handle;
+
+    if (!out) return E_POINTER;
+    *out = NULL;
+    if (!DuplicateHandle( process, impl_from_dispatcher( iface )->dispatch_event, process, &handle, SYNCHRONIZE, FALSE, 0 ))
+        return HRESULT_FROM_WIN32( GetLastError() );
+    *out = handle;
+    return S_OK;
+}
+
+static const IGameInputDispatcherVtbl dispatcher_vtbl =
+{
+    dispatcher_QueryInterface,
+    dispatcher_AddRef,
+    dispatcher_Release,
+    dispatcher_Dispatch,
+    dispatcher_OpenWaitHandle,
+};
+
 static HRESULT WINAPI game_input_v0_CreateDispatcher( IGameInput_v0 *iface, IGameInputDispatcher **dispatcher )
 {
-    FIXME( "impl %p, dispatcher %p stub!\n", impl_from_v0_IGameInput( iface ), dispatcher );
-    return E_NOTIMPL;
+    struct game_input *impl = impl_from_v0_IGameInput( iface );
+    HRESULT hr;
+
+    if (!dispatcher) return E_POINTER;
+    *dispatcher = NULL;
+    EnterCriticalSection( &game_input_cs );
+    if (FAILED(hr = ensure_worker( impl ))) goto done;
+    if (!impl->dispatch_event)
+    {
+        if (!(impl->dispatch_event = CreateEventW( NULL, TRUE, FALSE, NULL )))
+        {
+            hr = HRESULT_FROM_WIN32( GetLastError() );
+            goto done;
+        }
+        list_init( &impl->notifications );
+        impl->IGameInputDispatcher_iface.lpVtbl = &dispatcher_vtbl;
+    }
+    if (!impl->dispatcher_refs++)
+    {
+        ++impl->refcount;
+        SetThreadpoolWait( impl->report_wait, NULL, NULL );
+        if ((impl->reader_count && xinput_watch_reports( impl->dispatch_event ) > impl->cursor) || notifications_pending( impl ))
+            SetEvent( impl->dispatch_event );
+    }
+    *dispatcher = &impl->IGameInputDispatcher_iface;
+done:
+    LeaveCriticalSection( &game_input_cs );
+    return hr;
 }
 
 static HRESULT WINAPI game_input_v0_CreateAggregateDevice( IGameInput_v0 *iface, GameInputKind input_kind, IGameInputDevice_v0 **device )
@@ -1833,14 +2124,15 @@ static void WINAPI device_query_cb( HDEVQUERY devquery, void *context, const DEV
         }
         if (!device) break;
         old_status = device->status;
+        if (old_status != new_status && FAILED(queue_prior_reports( impl ))) ERR( "Failed to queue prior reports.\n" );
         device->status = new_status;
         if (!add) list_remove( &device->entry );
         LIST_FOR_EACH_ENTRY( entry, &impl->callbacks, struct device_callback, entry )
         {
             if (entry->token > last_token) break; /* Registered reentrantly by a callback above. */
-            device_callback_notify( entry, device, &impl->completed, new_status, old_status );
+            if (FAILED(notify_device( impl, entry, device, new_status, old_status, false ))) ERR( "Failed to queue device notification.\n" );
         }
-        if (add && impl->reader_count) SetEvent( impl->report_event );
+        if (add && impl->reader_count) SetEvent( work_event( impl ) );
         if (!add) IGameInputDevice_v0_Release( &device->IGameInputDevice_v0_iface );
         break;
     }
