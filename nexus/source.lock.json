@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "base": "9e1b158b072aa45e46e316b60cfac44dedeaed3b",
-  "xgameruntime": "ce1ec03bea05bc4ea9ae184a6c57c529bf7f2a1e",
+  "xgameruntime": "276b40d7854be4e8d1bdd9a1f017bb4749e148ed",
   "files": {
     "dlls/cfgmgr32/cfgmgr32.c": "5e11020df8eaf58dc1401a1691b9fcc846abe8c467087dbf6dbfdadeda9027e0",
     "dlls/cfgmgr32/tests/cfgmgr32.c": "5fe099bb6daafe46f3f0be3df24f2d7c764394fa55579f1739693791e9c4e4ce",
