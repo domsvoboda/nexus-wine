@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "base": "9e1b158b072aa45e46e316b60cfac44dedeaed3b",
-  "xgameruntime": "86f834d2fbd6e278c78e36f02cc5a9c040785361",
+  "xgameruntime": "276b40d7854be4e8d1bdd9a1f017bb4749e148ed",
   "files": {
     "dlls/cfgmgr32/cfgmgr32.c": "5e11020df8eaf58dc1401a1691b9fcc846abe8c467087dbf6dbfdadeda9027e0",
     "dlls/cfgmgr32/tests/cfgmgr32.c": "5fe099bb6daafe46f3f0be3df24f2d7c764394fa55579f1739693791e9c4e4ce",
     "dlls/hid/hidp.c": "95ed1bc0e19be9123272741817714642458162aa048869f2d35f3953c5a4b2af",
     "dlls/hidclass.sys/pnp.c": "612e160d016fda2071f444a0b4e61e970acad065e1061bf7689f22ac215a7b1f",
-    "nexus/tests/gameinput-callback.c": "4b42d2af63db99e82b3a2fbc3870d67eba5d305e46e974950514a5e38f1b0945",
-    "dlls/gameinput/gameinput.c": "2822a62899dbaf686db7ac7709c9320c2af606bc66c007d5ff203fa8b682be09",
+    "nexus/tests/gameinput-callback.c": "59e3983460f18b834cb682fbba4925c39179f8600e686f540808620e153b42ec",
+    "dlls/gameinput/gameinput.c": "0e522a13b52f3e839c6a3e8e46d429df485f6a8a0a6c76d5359ec5ca8ca792ec",
     "loader/wine.inf.in": "b2f0aa3886ecf28fca3013689439beff557facdffebe6a7103927c0e57fb72bb",
     "dlls/windows.storage.applicationdata/Makefile.in": "1af557f8aff1e75bbab58a35050222f2b9ac670b393b4fcdcb55fdb7ed221442",
     "dlls/windows.storage.applicationdata/applicationdata.c": "d40619b5cb289d5d1387e8c6cef0f07f6e77f6a68ab7c8ea06e230c49239804e",

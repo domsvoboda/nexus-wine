@@ -250,6 +250,34 @@ static DWORD WINAPI drain( void *context )
     return IGameInput_v3_UnregisterCallback( &game_input->IGameInput_v3_iface, obs->token );
 }
 
+static void check_v3_dispatcher( struct game_input *impl )
+{
+    IGameInput_v3 *input = &impl->IGameInput_v3_iface;
+    IGameInputDispatcher *dispatcher = NULL, *legacy = NULL;
+    struct observation obs = {0};
+    HANDLE event = NULL;
+    HRESULT hr;
+
+    CHECK( IGameInput_v3_CreateDispatcher( input, NULL ) == E_POINTER, "v3 dispatcher requires output" );
+    hr = IGameInput_v3_CreateDispatcher( input, &dispatcher );
+    CHECK( hr == S_OK && dispatcher, "v3 dispatcher hr=%#lx", (unsigned long)hr );
+    if (!dispatcher) return;
+    CHECK( IGameInputDispatcher_OpenWaitHandle( dispatcher, &event ) == S_OK && event, "v3 wait handle" );
+    hr = IGameInput_v3_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &obs, observe, &obs.token );
+    CHECK( hr == S_OK && obs.token && !obs.calls && !WaitForSingleObject( event, 1000 ), "v3 enumeration queued" );
+    hr = IGameInput_v0_CreateDispatcher( &impl->IGameInput_v0_iface, &legacy );
+    CHECK( hr == S_OK && legacy == dispatcher, "v3 and v0 share a dispatcher" );
+    if (legacy) IGameInputDispatcher_Release( legacy );
+    CHECK( !IGameInputDispatcher_Dispatch( dispatcher, 0 ) && obs.calls == 1 && obs.current == GameInputDeviceConnected &&
+           obs.device == &fixture_device->IGameInputDevice_v3_iface && WaitForSingleObject( event, 0 ) == WAIT_TIMEOUT,
+           "v3 dispatch delivers the typed device and drains the queue" );
+    CHECK( IGameInput_v3_UnregisterCallback( input, obs.token ), "v3 callback unregistered" );
+    if (obs.device) IGameInputDevice_v3_Release( obs.device );
+    CHECK( !IGameInputDispatcher_Release( dispatcher ), "v3 final dispatcher release" );
+    if (event) CloseHandle( event );
+}
+
 static void check_v3( struct game_input *impl )
 {
     DEV_QUERY_RESULT_ACTION_DATA action = {0};
@@ -318,6 +346,178 @@ static void check_v3( struct game_input *impl )
     if (obs.device) IGameInputDevice_v3_Release( obs.device );
 }
 
+struct dispatch_test
+{
+    DWORD thread;
+    unsigned int calls;
+    GameInputDeviceStatus states[4];
+    GameInputCallbackToken token;
+    HANDLE done;
+};
+
+static void CALLBACK record_device( GameInputCallbackToken token, void *context, IGameInputDevice_v0 *device,
+                                    uint64_t stamp, GameInputDeviceStatus current, GameInputDeviceStatus previous )
+{
+    struct dispatch_test *test = context;
+    test->thread = GetCurrentThreadId();
+    test->token = token;
+    if (test->calls < ARRAY_SIZE(test->states)) test->states[test->calls] = current;
+    ++test->calls;
+    if (test->done) SetEvent( test->done );
+}
+
+static HANDLE watched;
+static ULONGLONG serial = 1;
+
+static ULONGLONG WINAPI watch( HANDLE event )
+{
+    watched = event;
+    return serial;
+}
+
+static DWORD WINAPI sample( const WCHAR *path, XINPUT_STATE *state, LARGE_INTEGER *time, ULONGLONG *id, BOOL previous )
+{
+    if (!previous && *id >= serial) return ERROR_NO_MORE_ITEMS;
+    *id = previous || !*id ? serial : *id + 1;
+    memset( state, 0, sizeof(*state) );
+    if (!(*id & 1)) state->Gamepad.wButtons = XINPUT_GAMEPAD_A;
+    QueryPerformanceCounter( time );
+    return ERROR_SUCCESS;
+}
+
+static void CALLBACK record_report( GameInputCallbackToken token, void *ctx, IGameInputReading_v0 *reading, bool overrun )
+{
+    struct dispatch_test *test = ctx;
+    GameInputGamepadState state;
+    CHECK( !overrun && IGameInputReading_v0_GetGamepadState( reading, &state ) &&
+           state.buttons == (test->calls & 1 ? GameInputGamepadNone : GameInputGamepadA), "ordered reading" );
+    test->thread = GetCurrentThreadId();
+    ++test->calls;
+    if (test->done) SetEvent( test->done );
+}
+
+static void check_dispatcher( struct game_input *impl )
+{
+    struct dispatch_test device = {0}, stopped = {0}, reports = {0}, handback = {0}, sync = {0};
+    struct dispatch_test mixed = {0};
+    IGameInput_v0 *input = &impl->IGameInput_v0_iface;
+    IGameInputDispatcher *d = NULL, *again = NULL;
+    DEV_QUERY_RESULT_ACTION_DATA action = {0};
+    DWORD tid = GetCurrentThreadId();
+    HANDLE event = NULL, second = NULL;
+    void *other = (void *)1;
+    HRESULT hr;
+
+    game_input = impl;
+    xinput_get_reading = sample;
+    xinput_watch_reports = watch;
+    hr = IGameInput_v0_CreateDispatcher( input, &d );
+    CHECK( hr == S_OK && d, "v0 dispatcher hr=%#lx", (unsigned long)hr );
+    if (!d) return;
+    CHECK( IGameInput_v0_CreateDispatcher( input, NULL ) == E_POINTER &&
+           IGameInputDispatcher_OpenWaitHandle( d, NULL ) == E_POINTER, "dispatcher output pointers" );
+    CHECK( IGameInputDispatcher_QueryInterface( d, &IID_IGameInput_v0, &other ) == E_NOINTERFACE && !other,
+           "unrelated interface rejected" );
+    CHECK( IGameInputDispatcher_QueryInterface( d, &IID_IUnknown, &other ) == S_OK && other == d &&
+           IGameInputDispatcher_Release( d ) == 1, "dispatcher COM identity" );
+    CHECK( IGameInput_v0_CreateDispatcher( input, &again ) == S_OK && again == d, "shared dispatcher" );
+    CHECK( IGameInputDispatcher_OpenWaitHandle( d, &event ) == S_OK &&
+           IGameInputDispatcher_OpenWaitHandle( d, &second ) == S_OK && event != second && CloseHandle( second ) &&
+           WaitForSingleObject( event, 0 ) == WAIT_TIMEOUT && !IGameInputDispatcher_Dispatch( d, 0 ), "independent idle handles" );
+    hr = IGameInput_v0_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputBlockingEnumeration, &sync, record_device, &sync.token );
+    CHECK( hr == S_OK && sync.calls == 1 && sync.thread == tid && IGameInput_v0_UnregisterCallback( input, sync.token, 0 ),
+           "blocking enumeration remains synchronous under manual dispatch" );
+    hr = IGameInput_v0_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &device, record_device, NULL );
+    CHECK( hr == S_OK && !WaitForSingleObject( event, 1000 ) && !device.calls, "async enumeration deferred with NULL token" );
+    hr = IGameInput_v0_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &stopped, record_device, &stopped.token );
+    IGameInput_v0_StopCallback( input, stopped.token );
+    CHECK( hr == S_OK && IGameInput_v0_UnregisterCallback( input, stopped.token, 0 ), "cancel queued callback" );
+    IGameInputDevice_v0_AddRef( &fixture_device->IGameInputDevice_v0_iface );
+    action.Data.DeviceObject.pszObjectId = L"";
+    action.Action = DevQueryResultRemove;
+    device_query_cb( impl->query, NULL, &action );
+    list_add_tail( &impl->devices, &fixture_device->entry );
+    action.Action = DevQueryResultAdd;
+    device_query_cb( impl->query, NULL, &action );
+    CHECK( !device.calls && IGameInputDispatcher_Release( again ) == 1, "hotplug deferred until dispatch" );
+    CHECK( IGameInputDispatcher_Dispatch( d, 0 ) && device.calls == 1 && device.thread == tid && device.token &&
+           !WaitForSingleObject( event, 0 ), "zero quota dispatches one item and remains signaled" );
+    CHECK( !IGameInputDispatcher_Dispatch( d, UINT64_MAX ) && device.calls == 3 && device.states[0] == 1 &&
+           !device.states[1] && device.states[2] == 1 && !stopped.calls && WaitForSingleObject( event, 0 ) == WAIT_TIMEOUT,
+           "ordered connect, disconnect, reconnect; drain clears event" );
+    CHECK( IGameInput_v0_UnregisterCallback( input, device.token, 0 ), "unregister after dispatch" );
+    hr = IGameInput_v0_RegisterReadingCallback( input, NULL, GameInputKindGamepad, 0, &reports, record_report, &reports.token );
+    CHECK( hr == S_OK && watched, "registered manual reading" );
+    hr = IGameInput_v0_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &stopped, record_device, &stopped.token );
+    CHECK( hr == S_OK && IGameInput_v0_UnregisterCallback( input, stopped.token, 0 ) &&
+           WaitForSingleObject( event, 0 ) == WAIT_TIMEOUT, "cancel last device wake with idle reader" );
+    ++serial;
+    SetEvent( watched );
+    hr = IGameInput_v0_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &mixed, record_device, &mixed.token );
+    CHECK( hr == S_OK, "queue enumeration between reports" );
+    ++serial;
+    SetEvent( watched );
+    CHECK( !WaitForSingleObject( event, 1000 ) && !reports.calls && IGameInputDispatcher_Dispatch( d, 0 ) &&
+           reports.calls == 1 && reports.thread == tid && !mixed.calls, "first report precedes enumeration" );
+    CHECK( IGameInputDispatcher_Dispatch( d, 0 ) && reports.calls == 1 && mixed.calls == 1,
+           "enumeration precedes second report" );
+    CHECK( !IGameInputDispatcher_Dispatch( d, 0 ) && reports.calls == 2 && WaitForSingleObject( event, 0 ) == WAIT_TIMEOUT,
+           "reading queue drained" );
+    ++serial;
+    SetEvent( watched );
+    IGameInputDevice_v0_AddRef( &fixture_device->IGameInputDevice_v0_iface );
+    action.Action = DevQueryResultRemove;
+    device_query_cb( impl->query, NULL, &action );
+    CHECK( IGameInputDispatcher_Dispatch( d, 0 ) && reports.calls == 3 && mixed.calls == 1,
+           "available report retained before disconnect" );
+    CHECK( !IGameInputDispatcher_Dispatch( d, 0 ) && mixed.calls == 2 && !mixed.states[1], "disconnect follows report" );
+    list_add_tail( &impl->devices, &fixture_device->entry );
+    action.Action = DevQueryResultAdd;
+    device_query_cb( impl->query, NULL, &action );
+    CHECK( !IGameInputDispatcher_Dispatch( d, UINT64_MAX ) && mixed.calls == 3 && mixed.states[2] &&
+           IGameInput_v0_UnregisterCallback( input, mixed.token, 0 ), "reconnected reader remains usable" );
+    ++serial;
+    SetEvent( watched );
+    hr = IGameInput_v0_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &stopped, record_device, &stopped.token );
+    CHECK( hr == S_OK && IGameInput_v0_UnregisterCallback( input, stopped.token, 0 ) && !WaitForSingleObject( event, 0 ) &&
+           !IGameInputDispatcher_Dispatch( d, 0 ) && !stopped.calls && reports.calls == 4,
+           "canceling an enumeration preserves the preceding reading" );
+    ++serial;
+    SetEvent( watched );
+    hr = IGameInput_v0_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &stopped, record_device, &stopped.token );
+    CHECK( hr == S_OK && IGameInput_v0_UnregisterCallback( input, reports.token, 0 ) && !watched &&
+           !IGameInputDispatcher_Dispatch( d, 0 ) && stopped.calls == 1 && reports.calls == 4 &&
+           IGameInput_v0_UnregisterCallback( input, stopped.token, 0 ), "last reader drops only queued reports" );
+    serial++;
+    CHECK( IGameInput_v0_RegisterReadingCallback( input, NULL, GameInputKindGamepad, 0, &reports, record_report, &reports.token ) == S_OK,
+           "register new reader without replay" );
+    handback.done = CreateEventW( NULL, TRUE, FALSE, NULL );
+    reports.done = CreateEventW( NULL, TRUE, FALSE, NULL );
+    hr = IGameInput_v0_RegisterDeviceCallback( input, NULL, GameInputKindGamepad, GameInputDeviceConnected,
+                                               GameInputAsyncEnumeration, &handback, record_device, &handback.token );
+    CHECK( hr == S_OK && !handback.calls && !IGameInputDispatcher_Release( d ) &&
+           !WaitForSingleObject( handback.done, 3000 ) && handback.calls == 1 && handback.thread != tid,
+           "last release hands queued work back to worker" );
+    ++serial;
+    SetEvent( watched );
+    CHECK( !WaitForSingleObject( reports.done, 3000 ) && reports.calls == 5 && reports.thread != tid,
+           "automatic readings resume" );
+    CHECK( IGameInput_v0_UnregisterCallback( input, reports.token, UINT64_MAX ) && !watched &&
+           IGameInput_v0_UnregisterCallback( input, handback.token, UINT64_MAX ), "worker callbacks drained" );
+    CHECK( IGameInput_v0_CreateDispatcher( input, &d ) == S_OK && !IGameInputDispatcher_Dispatch( d, 0 ) &&
+           !IGameInputDispatcher_Release( d ), "reacquire without stale notifications" );
+    CloseHandle( reports.done );
+    CloseHandle( handback.done );
+    CloseHandle( event );
+}
+
 int main( void )
 {
     struct game_input *impl = fixture_game_input();
@@ -333,6 +533,8 @@ int main( void )
     }
     game_input = &impl->IGameInput_v0_iface;
     check_v0_timeout( impl );
+    check_v3_dispatcher( impl );
+    check_dispatcher( impl );
 
     printf( "== 1. NULL optional callbackToken is accepted and does not fault ==\n" );
     callback_calls = 0;
